@@ -182,3 +182,246 @@ This project demonstrates several backend engineering concepts commonly used in 
 - Secure REST API Design
 
 ---
+
+# ⚙️ Getting Started
+
+## Prerequisites
+
+Make sure the following tools are installed on your system:
+
+- Node.js (v22 or later)
+- Docker
+- Docker Compose
+- Git
+
+---
+
+# 📦 Installation
+
+## Clone Repository
+
+```bash
+git clone https://github.com/bosstechhack/secure-api-gateway.git
+cd secure-api-gateway
+```
+
+---
+
+## Configure Environment Variables
+
+Create a `.env` file inside `Secure_Api_GateWays`.
+
+Example:
+
+```env
+PORT=5000
+
+DATABASE_URL=postgres://postgres:PASSWORD@postgres:5432/postgres
+
+REDIS_URL=redis://redis:6379
+
+JWT_SECRET=your_jwt_secret
+
+JWT_REFRESH_SECRET=your_refresh_secret
+
+JWT_EXPIRES_IN=15m
+
+JWT_REFRESH_EXPIRES_IN=7d
+
+CLIENT_ORIGIN=http://localhost:3000
+```
+
+---
+
+# 🐳 Run Using Docker
+
+Start every service with a single command.
+
+```bash
+docker compose up --build
+```
+
+Containers started:
+
+- API Gateway
+- User Service
+- PostgreSQL
+- Redis
+
+---
+
+Stop containers:
+
+```bash
+docker compose down
+```
+
+---
+
+# 🔐 Authentication Flow
+
+```text
+Client
+   │
+   ▼
+Login Request
+   │
+   ▼
+API Gateway
+   │
+   ├── Validate Credentials
+   │
+   ├── Generate Access Token
+   │
+   ├── Generate Refresh Token
+   │
+   ├── Store Refresh Token in Redis
+   │
+   ▼
+Return Tokens
+```
+
+---
+
+# 🔄 Refresh Token Flow
+
+```text
+Access Token Expired
+         │
+         ▼
+Refresh Endpoint
+         │
+         ▼
+Redis Validation
+         │
+         ▼
+Generate New Access Token
+         │
+         ▼
+Return New Token
+```
+
+---
+
+# ⚡ Response Caching
+
+```text
+Incoming GET Request
+          │
+          ▼
+Redis Cache
+     │
+ ┌───┴────┐
+ │        │
+ ▼        ▼
+Hit      Miss
+ │         │
+ ▼         ▼
+Return   User Service
+Cached      │
+Response    ▼
+         PostgreSQL
+             │
+             ▼
+      Store in Redis
+             │
+             ▼
+       Return Response
+```
+
+---
+
+# 🔁 Reverse Proxy Flow
+
+```text
+Client
+   │
+   ▼
+API Gateway
+   │
+   ▼
+Reverse Proxy
+   │
+   ▼
+User Service
+   │
+   ▼
+PostgreSQL
+```
+
+---
+
+# 📡 API Endpoints
+
+## Authentication
+
+| Method | Endpoint | Description |
+|---------|----------|-------------|
+| POST | `/api/v1/auth/register` | Register User |
+| POST | `/api/v1/auth/login` | Login |
+| POST | `/api/v1/auth/refresh` | Refresh Access Token |
+| POST | `/api/v1/auth/logout` | Logout |
+| GET | `/api/v1/auth/me` | Current User |
+
+---
+
+## Gateway
+
+| Method | Endpoint | Description |
+|---------|----------|-------------|
+| GET | `/health` | Health Check |
+| GET | `/api/users` | Reverse Proxy to User Service |
+
+---
+
+# 🧪 Testing
+
+The project has been tested for:
+
+- JWT Authentication
+- Protected Routes
+- Refresh Tokens
+- Role-Based Authorization
+- Reverse Proxy
+- Redis Response Caching
+- Dockerized Deployment
+- PostgreSQL Connectivity
+- Redis Connectivity
+
+---
+
+# 📊 Logging
+
+Every request is logged with:
+
+- Request ID
+- Method
+- URL
+- Status Code
+- Response Time
+- Client IP
+
+Example:
+
+```text
+[Request-ID]
+GET /api/users
+200 OK
+25 ms
+IP ::1
+```
+
+---
+
+# 🔒 Security Features
+
+- JWT Authentication
+- Refresh Token Management
+- Role-Based Access Control
+- Helmet Security Headers
+- CORS Protection
+- Password Hashing
+- Rate Limiting
+- Redis-backed Session Validation
+
+---
