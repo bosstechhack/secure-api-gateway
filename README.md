@@ -425,3 +425,100 @@ IP ::1
 - Redis-backed Session Validation
 
 ---
+
+# 📸 Project Demonstration
+
+## API Gateway
+
+<img src="docs/gateway.png" width="900"/>
+
+---
+
+## Authentication
+
+<img src="docs/login.png" width="900"/>
+
+---
+
+## Docker Containers
+
+<img src="docs/docker.png" width="900"/>
+
+---
+
+## Redis Cache
+
+<img src="docs/redis.png" width="900"/>
+
+---
+
+# 📈 Future Enhancements
+
+- API Documentation using Swagger/OpenAPI
+- Prometheus & Grafana Monitoring
+- Kubernetes Deployment
+- Distributed Service Discovery
+- CI/CD Pipeline with GitHub Actions
+- HTTPS & SSL Termination
+- Distributed Tracing
+- Multiple Backend Microservices
+
+---
+
+# 🎯 Learning Outcomes
+
+This project helped me understand production backend concepts including:
+
+- API Gateway Pattern
+- Reverse Proxy Architecture
+- JWT Authentication
+- Refresh Token Rotation
+- Redis Caching
+- Docker Networking
+- PostgreSQL Integration
+- Role-Based Access Control
+- Rate Limiting
+- Secure REST API Design
+- Modular Backend Architecture
+
+---
+
+# 💡 Why API Gateway?
+
+Instead of exposing every backend service directly to clients, an API Gateway provides a centralized entry point responsible for:
+
+- Authentication
+- Authorization
+- Request Routing
+- Caching
+- Logging
+- Rate Limiting
+- Security
+
+This simplifies client communication while improving scalability, maintainability, and security.
+
+---
+
+
+
+# 📜 License
+
+This project is licensed under the MIT License.
+
+---
+
+# 👨‍💻 Author
+
+**Ashish Ranjan**
+
+B.Tech Computer Science Engineering
+
+IIIT Kottayam
+
+GitHub: https://github.com/bosstechhack
+
+LinkedIn: https://www.linkedin.com/in/ashish-ranjan-5556922a1
+
+---
+
+# ⭐ If you found this project useful, consider giving it a star.
