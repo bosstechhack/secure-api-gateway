@@ -54,31 +54,46 @@ By introducing an API Gateway, these concerns are centralized into a single laye
 This architecture improves maintainability, scalability, and security while keeping backend services focused on business logic.
 # 🏗️ System Architecture
 
+The following diagram illustrates how an incoming request is processed by the API Gateway before reaching the backend service.
+
 ```mermaid
 flowchart TD
 
-A[Client]
-B[Secure API Gateway]
+A[Client Request]
+B[API Gateway]
 C[JWT Authentication]
 D[RBAC Authorization]
-E[Rate Limiter]
-F[Redis Cache]
-G[Reverse Proxy]
-H[User Service]
-I[(PostgreSQL)]
-J[HTTP Response]
+E[Rate Limiting]
+F{Redis Cache}
+G[Cached Response]
+H[Reverse Proxy]
+I[User Service]
+J[(PostgreSQL)]
+K[Generate Response]
+L[Update Cache]
+M[Return Response]
 
 A --> B
+
 B --> C
-C --> D
-D --> E
-E --> F
-F -- Hit --> J
-F -- Miss --> G
-G --> H
+
+C -- Invalid --> X[401 Unauthorized]
+C -- Valid --> D
+
+D -- Denied --> Y[403 Forbidden]
+D -- Allowed --> E
+
+E -- Block --> Z[429 Too Many Requests]
+E -- Pass --> F
+
+F -- Hit --> G
+F -- Miss --> H
+
 H --> I
-I --> F
-J --> F
+I --> J
+J --> K
+K --> L
+L --> M
 ```
 
 # ✨ Core Capabilities
@@ -162,51 +177,9 @@ The following design decisions were made while building the project.
 | **Modular Architecture** | Improves maintainability, readability, and scalability. |
 
 
-# 🔄 End-to-End Request Lifecycle
+# 🔄 Request Lifecycle
 
-The following diagram illustrates how an incoming request is processed by the API Gateway before reaching the backend service.
 
-```mermaid
-flowchart TD
-
-A[Client Request]
-B[API Gateway]
-C[JWT Authentication]
-D[RBAC Authorization]
-E[Rate Limiting]
-F{Redis Cache}
-G[Cached Response]
-H[Reverse Proxy]
-I[User Service]
-J[(PostgreSQL)]
-K[Generate Response]
-L[Update Cache]
-M[Return Response]
-
-A --> B
-
-B --> C
-
-C -- Invalid --> X[401 Unauthorized]
-C -- Valid --> D
-
-D -- Denied --> Y[403 Forbidden]
-D -- Allowed --> E
-
-E -- Block --> Z[429 Too Many Requests]
-E -- Pass --> F
-
-F -- Hit --> G
-F -- Miss --> H
-
-H --> I
-I --> J
-J --> K
-K --> L
-L --> M
-```
-
----
 
 ## Request Processing
 
