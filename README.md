@@ -20,13 +20,14 @@
 </div>
 
 ---
+
 # 📖 Overview
 
-Modern backend applications often consist of multiple independent services. Exposing each service directly to clients introduces several challenges, including duplicated authentication logic, inconsistent security policies, increased network complexity, and limited scalability.
+Modern backend applications often consist of multiple independent services. Exposing each service directly to clients introduces challenges such as duplicated authentication logic, inconsistent security policies, increased network complexity, and limited scalability.
 
-This project implements a **production-inspired API Gateway** that serves as the single entry point for backend services. The gateway authenticates incoming requests, enforces authorization rules, applies rate limiting, caches frequently requested responses using Redis, logs request metadata, and securely proxies requests to downstream services.
+This project implements a **production-inspired API Gateway** that acts as the single entry point for backend services. The gateway authenticates incoming requests using JWT, enforces Role-Based Access Control (RBAC), applies rate limiting, serves cached responses through Redis, logs request metadata, and securely routes requests to downstream services using a reverse proxy.
 
-The project follows a modular architecture designed to demonstrate real-world backend engineering concepts commonly used in production systems.
+Built with a modular architecture, the project demonstrates backend engineering concepts commonly used in modern distributed systems while remaining easy to extend with additional services and middleware.
 
 
 # 🎯 Why an API Gateway?
@@ -134,14 +135,7 @@ The API Gateway is designed around four key engineering principles: **Security**
 
 ## 📈 Scalability
 
-The project is structured so that additional backend services can be integrated with minimal changes.
-
-Examples include:
-
-- Product Service
-- Order Service
-- Payment Service
-- Notification Service
+The modular architecture allows the API Gateway to support additional backend services with minimal configuration changes. As new services are introduced, the gateway continues to provide centralized authentication, authorization, request routing, response caching, and logging, enabling a clean separation between infrastructure concerns and business logic.
 
 The API Gateway remains the single entry point while backend services evolve independently.
 
@@ -243,13 +237,32 @@ secure-api-gateway
 - PostgreSQL Integration
 - Modular Backend Architecture
 
-# 🗺️ Roadmap
+# 🚀 Quick Start
 
-- Swagger / OpenAPI Documentation
-- GitHub Actions CI Pipeline
+```bash
+git clone https://github.com/bosstechhack/secure-api-gateway.git
+
+cd secure-api-gateway
+
+docker compose up --build
+```
+
+API Gateway
+
+```
+http://localhost:5000
+```
+
+# 🗺️ Future Enhancements
+
+The following enhancements are planned to further improve the project:
+
+- API Documentation using Swagger / OpenAPI
+- CI/CD Pipeline with GitHub Actions
+- Monitoring & Metrics using Prometheus and Grafana
+- Gateway-level Load Balancing for Multiple Service Instances
+- Support for Additional Backend Services
 - Kubernetes Deployment
-- Prometheus & Grafana Monitoring
-- Additional Backend Services
 
 - # 👨‍💻 Author
 
