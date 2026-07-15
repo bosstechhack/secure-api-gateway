@@ -54,7 +54,7 @@ By introducing an API Gateway, these concerns are centralized into a single laye
 This architecture improves maintainability, scalability, and security while keeping backend services focused on business logic.
 # 🏗️ System Architecture
 
-The following diagram illustrates how an incoming request is processed by the API Gateway before reaching the backend service.
+The following diagram presents the high-level architecture of the API Gateway and illustrates how client requests are authenticated, authorized, cached, and routed to downstream services.
 
 ```mermaid
 flowchart TD
@@ -177,48 +177,6 @@ The following design decisions were made while building the project.
 | **Modular Architecture** | Improves maintainability, readability, and scalability. |
 
 
-# 🔄 Request Lifecycle
-
-
-
-## Request Processing
-
-Every incoming request passes through multiple stages before reaching the backend service.
-
-### 1. Authentication
-
-The gateway validates the JWT access token. Requests with invalid or expired tokens are rejected immediately.
-
-### 2. Authorization
-
-Authenticated users are authorized using Role-Based Access Control (RBAC). Access is granted only if the user has the required role.
-
-### 3. Rate Limiting
-
-Before forwarding the request, the gateway checks whether the client has exceeded the configured request limit to prevent abuse.
-
-### 4. Response Caching
-
-For cacheable GET endpoints, Redis is queried first.
-
-- Cache Hit → Response returned immediately.
-- Cache Miss → Request forwarded to the backend service.
-
-### 5. Reverse Proxy
-
-If no cached response exists, the gateway forwards the request to the appropriate downstream service using `http-proxy-middleware`.
-
-### 6. Database Interaction
-
-The User Service communicates with PostgreSQL and generates the requested response.
-
-### 7. Cache Update
-
-Successful GET responses are stored in Redis with a configurable TTL to improve future response times.
-
-### 8. Response Delivery
-
-The gateway returns the response to the client while logging request metadata for monitoring and debugging.
 
 
 # 📂 Repository Structure
@@ -255,4 +213,57 @@ secure-api-gateway
 ├── docker-compose.yml
 ├── README.md
 └── .env.example
+```
+
+# 🔄 Request Lifecycle
+
+
+| Step               | Description                                         |
+| ------------------ | --------------------------------------------------- |
+| **Authentication** | Validate JWT access token.                          |
+| **Authorization**  | Verify user role using RBAC.                        |
+| **Rate Limiting**  | Prevent request abuse before forwarding.            |
+| **Redis Cache**    | Return cached GET responses when available.         |
+| **Reverse Proxy**  | Forward cache misses to the User Service.           |
+| **Database**       | Retrieve persistent data from PostgreSQL.           |
+| **Cache Update**   | Store successful GET responses in Redis.            |
+| **Response**       | Return the final response and log request metadata. |
+
+
+# 🎯 Backend Concepts Demonstrated
+
+- API Gateway Pattern
+- Reverse Proxy
+- JWT Authentication
+- Refresh Token Rotation
+- Role-Based Access Control (RBAC)
+- Redis Response Caching
+- Rate Limiting
+- Dockerized Multi-Service Deployment
+- PostgreSQL Integration
+- Modular Backend Architecture
+
+# 🗺️ Roadmap
+
+- Swagger / OpenAPI Documentation
+- GitHub Actions CI Pipeline
+- Kubernetes Deployment
+- Prometheus & Grafana Monitoring
+- Additional Backend Services
+
+- # 👨‍💻 Author
+
+**Ashish Ranjan**
+
+B.Tech Computer Science & Engineering
+
+IIIT Kottayam
+
+- GitHub: https://github.com/bosstechhack
+- LinkedIn: https://www.linkedin.com/in/ashish-ranjan-5556922a1
+
+---
+
+⭐ If you found this project useful, consider giving it a star.
+
 ```
