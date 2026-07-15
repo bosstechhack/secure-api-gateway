@@ -57,47 +57,28 @@ This architecture improves maintainability, scalability, and security while keep
 ```mermaid
 flowchart TD
 
-Client["Client"]
+A[Client]
+B[Secure API Gateway]
+C[JWT Authentication]
+D[RBAC Authorization]
+E[Rate Limiter]
+F[Redis Cache]
+G[Reverse Proxy]
+H[User Service]
+I[(PostgreSQL)]
+J[HTTP Response]
 
-Gateway["Secure API Gateway"]
-
-JWT["JWT Authentication"]
-
-RBAC["RBAC Authorization"]
-
-Rate["Rate Limiter"]
-
-Cache["Redis Response Cache"]
-
-Proxy["Reverse Proxy"]
-
-User["User Service"]
-
-DB[("PostgreSQL")]
-
-Response["HTTP Response"]
-
-Client --> Gateway
-
-Gateway --> JWT
-
-JWT --> RBAC
-
-RBAC --> Rate
-
-Rate --> Cache
-
-Cache -- Cache Hit --> Response
-
-Cache -- Cache Miss --> Proxy
-
-Proxy --> User
-
-User --> DB
-
-DB --> Cache
-
-Cache --> Response
+A --> B
+B --> C
+C --> D
+D --> E
+E --> F
+F -- Hit --> J
+F -- Miss --> G
+G --> H
+H --> I
+I --> F
+F --> J
 ```
 
 # ✨ Core Capabilities
@@ -188,35 +169,41 @@ The following diagram illustrates how an incoming request is processed by the AP
 ```mermaid
 flowchart TD
 
-A[Client Request] --> B[API Gateway]
+A[Client Request]
+B[API Gateway]
+C[JWT Authentication]
+D[RBAC Authorization]
+E[Rate Limiting]
+F{Redis Cache}
+G[Cached Response]
+H[Reverse Proxy]
+I[User Service]
+J[(PostgreSQL)]
+K[Generate Response]
+L[Update Cache]
+M[Return Response]
 
-B --> C[JWT Authentication]
+A --> B
 
-C -->|Invalid Token| X[401 Unauthorized]
+B --> C
 
-C -->|Valid Token| D[RBAC Authorization]
+C -- Invalid --> X[401 Unauthorized]
+C -- Valid --> D
 
-D -->|Access Denied| Y[403 Forbidden]
+D -- Denied --> Y[403 Forbidden]
+D -- Allowed --> E
 
-D -->|Authorized| E[Rate Limiter]
+E -- Block --> Z[429 Too Many Requests]
+E -- Pass --> F
 
-E -->|Limit Exceeded| Z[429 Too Many Requests]
+F -- Hit --> G
+F -- Miss --> H
 
-E -->|Allowed| F{Redis Cache}
-
-F -->|Cache Hit| G[Return Cached Response]
-
-F -->|Cache Miss| H[Reverse Proxy]
-
-H --> I[User Service]
-
-I --> J[(PostgreSQL)]
-
-J --> K[Generate Response]
-
-K --> L[Store Response in Redis]
-
-L --> M[Return Response to Client]
+H --> I
+I --> J
+J --> K
+K --> L
+L --> M
 ```
 
 ---
