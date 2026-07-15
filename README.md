@@ -78,7 +78,7 @@ F -- Miss --> G
 G --> H
 H --> I
 I --> F
-F --> J
+J --> F
 ```
 
 # ✨ Core Capabilities
