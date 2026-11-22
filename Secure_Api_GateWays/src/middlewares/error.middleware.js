@@ -1,12 +1,11 @@
 function errorMiddleware(err, req, res, next) {
-
-    const statusCode = err.statusCode || 500;
-
+    if (res.headersSent) return next(err);
+    const statusCode = Number(err.statusCode) || 500;
     res.status(statusCode).json({
         success: false,
-        message: err.message || "Internal Server Error",
+        message: statusCode < 500 ? err.message : "Internal Server Error",
+        requestId: req.requestId,
     });
-
 }
 
 module.exports = errorMiddleware;

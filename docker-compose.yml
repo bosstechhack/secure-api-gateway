@@ -1,69 +1,70 @@
-version: "3.9"
-
 services:
-
   postgres:
     image: postgres:16-alpine
-
-    container_name: postgres-db
-
-    restart: always
-
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres123
-      POSTGRES_DB: postgres
-
-    ports:
-      - "5432:5432"
-
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-secure_api_gateway}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./Secure_Api_GateWays/sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - ./User_Service/sql/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-secure_api_gateway}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   redis:
     image: redis:7-alpine
-
-    container_name: redis-server
-
-    restart: always
-
-    ports:
-      - "6379:6379"
-
     volumes:
       - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  user-service:
+    build:
+      context: ./User_Service
+    environment:
+      PORT: 8080
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+    ports:
+      - "127.0.0.1:5001:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   gateway:
     build:
       context: ./Secure_Api_GateWays
-
-    container_name: api-gateway
-
-    restart: always
-
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 8080
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_EXPIRES_IN: ${REFRESH_TOKEN_EXPIRES_IN:-7d}
+      USER_SERVICE_URL: http://user-service:8080
+      USER_SERVICE_AUTH: none
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-*}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
     ports:
-      - "5000:5000"
-
+      - "127.0.0.1:5000:8080"
     depends_on:
-      - postgres
-      - redis
-
-    env_file:
-      - ./Secure_Api_GateWays/.env.docker
-    
-  user-service:
-    build:
-      context: ./User_Service
-
-    container_name: user-service
-
-    restart: always
-
-    ports:
-      - "5001:5001"
+      redis:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
 
 volumes:
   postgres-data:
   redis-data:
-

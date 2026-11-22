@@ -4,9 +4,8 @@ module.exports = {
     "/api/users": {
         target: services.user.url,
         rewrite: "/users",
-        
         cache: true,
-        cacheTTL: 60,
+        cacheTTL: 30,
     },
    
 };

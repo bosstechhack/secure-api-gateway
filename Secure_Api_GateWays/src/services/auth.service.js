@@ -1,125 +1,81 @@
-const bcrypt = require("bcrypt");
-const userRepository = require("../repositories/user.repository");
 const AppError = require("../utils/AppError");
+const { randomUUID } = require("node:crypto");
 const tokenService = require("./token.service");
+const userService = require("./user-service.client");
 const {
     generateAccessToken,
     generateRefreshToken,
     verifyRefreshToken,
-    
 } = require("../utils/jwt");
 
-const SALT_ROUNDS = 12;
-
 async function registerUser({ name, email, password }) {
-    // Check if user already exists
-    const existingUser = await userRepository.findUserByEmail(email);
-
-    if (existingUser) {
-        throw new AppError("Email already registered", 409);
+    try {
+        return await userService.request("internal/users/register", {
+            method: "POST",
+            body: { name, email, password },
+        });
+    } catch (error) {
+        if (error.statusCode === 409) throw new AppError(error.message, 409);
+        throw error;
     }
-
-    // Hash password
-    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-
-    // Store user
-    const user = await userRepository.createUser({
-        name,
-        email,
-        passwordHash,
-    });
-
-    return user;
 }
+
 async function loginUser({ email, password }) {
-
-    const user = await userRepository.findUserByEmail(email);
-
-    if (!user) {
-        throw new AppError("Invalid email or password", 401);
+    let user;
+    try {
+        user = await userService.request("internal/users/authenticate", {
+            method: "POST",
+            body: { email, password },
+        });
+    } catch (error) {
+        if (error.statusCode === 401) throw new AppError("Invalid email or password", 401);
+        throw error;
     }
 
-    if (!user.is_active) {
-        throw new AppError("Account is disabled", 403);
-    }
-
-    const isPasswordCorrect = await bcrypt.compare(
-        password,
-        user.password_hash
-    );
-
-    if (!isPasswordCorrect) {
-        throw new AppError("Invalid email or password", 401);
-    }
-    const accessToken = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-    await tokenService.storeRefreshToken(
-    user.id,
-    refreshToken
-);
+    const sessionId = randomUUID();
+    const accessToken = generateAccessToken(user, sessionId);
+    const refreshToken = generateRefreshToken(user, sessionId);
+    await tokenService.storeSession(user.id, sessionId, refreshToken);
 
     return {
-        user: {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-        },
+        user: { id: user.id, name: user.name, email: user.email, role: user.role },
         accessToken,
         refreshToken,
-
     };
 }
-async function refreshToken(refreshToken) {
 
-    // Verify refresh JWT
-    const decoded = verifyRefreshToken(refreshToken);
-
-    // Check Redis
+async function refreshToken(refreshTokenValue) {
+    let decoded;
+    try {
+        decoded = verifyRefreshToken(refreshTokenValue);
+    } catch (error) {
+        throw new AppError("Invalid or expired refresh token", 401);
+    }
     const storedToken = await tokenService.getRefreshToken(decoded.id);
-
-    if (!storedToken || storedToken !== refreshToken) {
+    if (!decoded.sid || !storedToken || storedToken !== refreshTokenValue) {
+        throw new AppError("Invalid refresh token", 401);
+    }
+    if (!(await tokenService.isSessionActive(decoded.id, decoded.sid))) {
         throw new AppError("Invalid refresh token", 401);
     }
 
-    // Get latest user
-    const user = await userRepository.findUserById(decoded.id);
-
-    if (!user) {
-        throw new AppError("User not found", 404);
+    let user;
+    try {
+        user = await userService.request(`internal/users/${encodeURIComponent(decoded.id)}`);
+    } catch (error) {
+        if (error.statusCode === 404) throw new AppError("User not found", 404);
+        throw error;
     }
+    if (!user.is_active) throw new AppError("Account disabled", 403);
 
-    if (!user.is_active) {
-        throw new AppError("Account disabled", 403);
-    }
-
-    // Generate new tokens
-    const newAccessToken = generateAccessToken(user);
-    const newRefreshToken = generateRefreshToken(user);
-
-    // Refresh Token Rotation
-    await tokenService.storeRefreshToken(
-        user.id,
-        newRefreshToken
-    );
-
-    return {
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-
-    };
+    const accessToken = generateAccessToken(user, decoded.sid);
+    const newRefreshToken = generateRefreshToken(user, decoded.sid);
+    await tokenService.storeSession(user.id, decoded.sid, newRefreshToken);
+    return { accessToken, refreshToken: newRefreshToken };
 }
 
-async function logout(userId) {
-
-    await tokenService.deleteRefreshToken(userId);
-
+async function logout(userId, sessionId) {
+    await tokenService.revokeSession(userId, sessionId);
 }
 
-
-module.exports = {
-    registerUser,
-    loginUser,
-    refreshToken,
-    logout,
-};
+module.exports = { registerUser, loginUser, refreshToken, logout };

@@ -1,23 +1,16 @@
 require("dotenv").config();
 
-const config = {
-  port: process.env.PORT || 3000,
-  nodeEnv: process.env.NODE_ENV || "development",
-
-  databaseUrl: process.env.DATABASE_URL,
-
-  redisUrl: process.env.REDIS_URL,
-
-  jwtSecret: process.env.JWT_SECRET,
-
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN,
-
-  refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN,
-  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
-  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN,
-
-  clientOrigin: process.env.CLIENT_ORIGIN,
-  
+module.exports = {
+    port: Number(process.env.PORT) || 3000,
+    nodeEnv: process.env.NODE_ENV || "development",
+    redisUrl: process.env.REDIS_URL,
+    jwtSecret: process.env.JWT_SECRET,
+    jwtExpiresIn: process.env.JWT_EXPIRES_IN || "15m",
+    refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || "7d",
+    jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
+    userServiceUrl: (process.env.USER_SERVICE_URL || "http://user-service:5001").replace(/\/+$/, ""),
+    userServiceAuth: process.env.USER_SERVICE_AUTH || "none",
+    userServiceTimeoutMs: Number(process.env.USER_SERVICE_TIMEOUT_MS) || 5000,
+    clientOrigin: process.env.CLIENT_ORIGIN || "*",
+    trustProxyHops: Number(process.env.TRUST_PROXY_HOPS) || 1,
 };
-
-module.exports = config; 

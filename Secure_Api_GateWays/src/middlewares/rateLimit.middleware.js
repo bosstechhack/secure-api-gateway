@@ -1,7 +1,7 @@
 const redisClient = require("../config/redis");
 
-const WINDOW_SIZE = 60;      // seconds
-const MAX_REQUESTS = 5;
+const WINDOW_SIZE = Number(process.env.RATE_LIMIT_WINDOW_SECONDS) || 60;
+const MAX_REQUESTS = Number(process.env.RATE_LIMIT_MAX) || 100;
 
 async function rateLimiter(req, res, next) {
 
@@ -17,6 +17,7 @@ async function rateLimiter(req, res, next) {
         return res.status(429).json({
             success: false,
             message: "Too many requests. Please try again later.",
+            requestId: req.id,
         });
     }
 

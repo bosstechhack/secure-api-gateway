@@ -50,7 +50,7 @@ const refresh = asyncHandler(async (req, res) => {
 });
 const logout = asyncHandler(async (req, res) => {
 
-    await authService.logout(req.user.id);
+    await authService.logout(req.user.id, req.user.sid);
 
     res.status(200).json({
         success: true,

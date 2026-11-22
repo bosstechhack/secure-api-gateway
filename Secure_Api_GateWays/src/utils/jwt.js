@@ -1,12 +1,13 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config/env");
 
-function generateAccessToken(user) {
+function generateAccessToken(user, sessionId) {
     return jwt.sign(
         {
             id: user.id,
             email: user.email,
             role: user.role,
+            sid: sessionId,
         },
         config.jwtSecret,
         {
@@ -15,14 +16,15 @@ function generateAccessToken(user) {
     );
 }
 
-function generateRefreshToken(user) {
+function generateRefreshToken(user, sessionId) {
     return jwt.sign(
         {
             id: user.id,
+            sid: sessionId,
         },
         config.jwtRefreshSecret,
         {
-            expiresIn: config.jwtRefreshExpiresIn,
+            expiresIn: config.refreshTokenExpiresIn,
         }
     );
 }

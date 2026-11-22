@@ -1,13 +1,7 @@
-// module.exports = {
-//     "/api/users": {
-//     target: "http://user-service:5001",
-//     rewrite: "/users"
-// }
-// };
-
+const config = require("./env");
 
 module.exports = {
     user: {
-        url: "http://user-service:5001",
+        url: config.userServiceUrl,
     },
 };
