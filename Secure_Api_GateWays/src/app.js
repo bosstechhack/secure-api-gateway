@@ -19,7 +19,7 @@ app.use(helmet());
 app.use(cors({ origin: allowedOrigins.includes("*") ? "*" : allowedOrigins }));
 app.use(express.json({ limit: "32kb" }));
 app.use(requestId);
-app.use(morgan("combined"));
+app.use(loggerMiddleware);
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res, next) => {
