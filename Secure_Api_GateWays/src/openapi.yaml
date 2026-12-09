@@ -1,0 +1,148 @@
+openapi: 3.0.3
+info:
+  title: Secure API Gateway
+  version: 1.0.0
+  description: >
+    Single entry point for backend services. Log in to get an access token, click
+    "Authorize" and paste it to call the protected endpoints.
+servers:
+  - url: /
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Missing, invalid or revoked token
+    Forbidden:
+      description: Your role is not allowed to do this
+    TooManyRequests:
+      description: Rate limit exceeded
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, example: asha@example.com }
+        password: { type: string, example: password123 }
+    Register:
+      allOf:
+        - $ref: "#/components/schemas/Credentials"
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, example: Asha }
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account (role USER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Register" }
+      responses:
+        "201": { description: Account created }
+        "400": { description: Invalid input }
+        "409": { description: Email already registered }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and get an access token (15 min) and refresh token (7 days)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "200": { description: Returns accessToken and refreshToken }
+        "401": { description: Wrong email or password }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Swap a refresh token for a new token pair (the old one stops working)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200": { description: New accessToken and refreshToken }
+        "401": { description: Invalid or already used refresh token }
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: End the session (the access token stops working immediately)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Logged out }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Show the claims inside your token
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Token claims }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/admin:
+    get:
+      tags: [Auth]
+      summary: Admin-only check
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Welcome Admin }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/users/me:
+    get:
+      tags: [Users]
+      summary: Your profile (cached in Redis for 30 s, see the X-Cache header)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Your profile }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Users]
+      summary: Change your name (clears the cache)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, example: Asha R }
+      responses:
+        "200": { description: Updated profile }
+        "400": { description: Invalid name }
+  /api/users:
+    get:
+      tags: [Users]
+      summary: List users (ADMIN only, newest 100)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: List of users }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Is the gateway running?
+      responses:
+        "200": { description: ok }
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Can the gateway reach Redis and the User Service?
+      responses:
+        "200": { description: ready }
