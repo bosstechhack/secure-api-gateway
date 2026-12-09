@@ -9,23 +9,11 @@ async function startServer() {
     if (Buffer.byteLength(config.jwtSecret, "utf8") < 32 || Buffer.byteLength(config.jwtRefreshSecret, "utf8") < 32) {
         throw new Error("JWT secrets must each contain at least 32 bytes");
     }
-    if (!["none", "shared-secret", "iam"].includes(config.userServiceAuth)) {
-        throw new Error("USER_SERVICE_AUTH must be one of: none, shared-secret, iam");
+    if (config.userServiceAuth === "shared-secret" && !config.internalServiceToken) {
+        throw new Error("INTERNAL_SERVICE_TOKEN is required");
     }
-    if (config.userServiceAuth === "shared-secret" &&
-        Buffer.byteLength(config.internalServiceToken || "", "utf8") < 32) {
-        throw new Error("INTERNAL_SERVICE_TOKEN must contain at least 32 bytes when USER_SERVICE_AUTH=shared-secret");
-    }
-    if (config.nodeEnv === "production") {
-        if (config.userServiceAuth === "none") {
-            throw new Error("Set USER_SERVICE_AUTH to shared-secret or iam in production");
-        }
-        if (config.clientOrigin.split(",").some((origin) => origin.trim() === "*")) {
-            throw new Error("Set CLIENT_ORIGIN to the allowed client origin(s) in production");
-        }
-        if (config.userServiceAuth === "iam" && !config.userServiceUrl.startsWith("https://")) {
-            throw new Error("USER_SERVICE_URL must be the HTTPS Cloud Run URL when USER_SERVICE_AUTH=iam");
-        }
+    if (config.nodeEnv === "production" && config.clientOrigin === "*") {
+        throw new Error("Set CLIENT_ORIGIN in production");
     }
 
     await redisClient.connect();
