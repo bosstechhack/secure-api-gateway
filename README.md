@@ -244,6 +244,8 @@ git clone https://github.com/bosstechhack/secure-api-gateway.git
 
 cd secure-api-gateway
 
+cp .env.example .env   # then fill in the values (see comments inside)
+
 docker compose up --build
 ```
 
@@ -252,6 +254,8 @@ API Gateway
 ```
 http://localhost:5000
 ```
+
+To check everything works: `scripts/smoke-test.sh`. To put it on a server with HTTPS, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 # 🗺️ Future Enhancements
 
