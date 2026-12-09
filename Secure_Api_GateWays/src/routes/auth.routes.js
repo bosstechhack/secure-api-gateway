@@ -1,8 +1,7 @@
 const express = require("express");
 const authController = require("../controllers/auth.controller");
-const { registerValidation } = require("../validations/auth.validation");
+const { registerValidation, loginValidation } = require("../validations/auth.validation");
 const validate = require("../middlewares/validate.middleware");
-const { loginValidation } = require("../validations/auth.validation");
 const authenticate = require("../middlewares/auth.middleware");
 const authorize = require("../middlewares/authorize.middleware");
 

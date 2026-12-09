@@ -1,7 +1,6 @@
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
-const morgan = require("morgan");
 const redisClient = require("./config/redis");
 const config = require("./config/env");
 const rateLimiter = require("./middlewares/rateLimit.middleware");
@@ -21,7 +20,6 @@ app.use(cors({ origin: allowedOrigins.includes("*") ? "*" : allowedOrigins }));
 app.use(express.json({ limit: "32kb" }));
 app.use(requestId);
 app.use(morgan("combined"));
-app.use(loggerMiddleware);
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res, next) => {
