@@ -1,6 +1,6 @@
 # Secure API Gateway
 
-An API gateway I built with Node.js. It is the one door to my backend. It checks who you are, then passes your request to a private service.
+An API gateway I built with Node.js. It is the one public door to a backend: it checks who you are, what you may do and how often you call, then passes the request to a private service.
 
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?logo=express)
@@ -9,56 +9,37 @@ An API gateway I built with Node.js. It is the one door to my backend. It checks
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 [![CI](https://github.com/bosstechhack/secure-api-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/bosstechhack/secure-api-gateway/actions/workflows/ci.yml)
 
-**Jump to:** [Why a gateway](#what-is-an-api-gateway) · [What I built](#what-i-built) · [Try it](#try-it-in-your-browser) · [Architecture](#architecture) · [Features](#features) · [API](#api) · [Run it](#run-it-on-your-computer) · [Tests](#testing) · [Load test](#load-test) · [Deploy](#deploy) · [Folders](#project-structure) · [Trade-offs](#decisions-i-made-and-what-they-cost) · [What next](#what-i-would-do-next)
+## Highlights
 
----
+- One command starts everything: gateway, private User Service, PostgreSQL and Redis (`docker compose up`).
+- Real security, not a toy: JWT access and refresh tokens with rotation, instant logout, roles, rate limiting, and a secret token between services.
+- Measured: about 5,400 requests per second and p99 under 20 ms on the cached profile route (4-core laptop, everything on one machine).
+- Tested: 17 end-to-end checks run in GitHub Actions on every push.
+- Documented: Swagger docs at `/docs`, a demo page at `/demo`, and a deploy guide.
 
 ## What is an API gateway?
 
-A backend often has many small services, like users, orders and payments. Without a gateway, each service must check logins and be open to the internet.
-
-A gateway sits in front of them. Clients only talk to the gateway. It checks the login once, then sends the request to the right service. The services stay hidden.
-
-Think of a hotel desk. You show your ID at the desk, then go to your room. The rooms never check ID.
-
-## What I built
-
-- **Gateway** (`Secure_Api_GateWays/`): the public part. Register, login, JWT tokens, roles, rate limit, cache, and forwarding.
-- **User Service** (`User_Service/`): private. It stores users in PostgreSQL. It only accepts calls that have the gateway's secret token.
-- **Redis**: stores sessions, rate-limit counters and cached replies.
-- **PostgreSQL**: stores the users.
-
-You can register, log in, log out, see and edit your profile. Admins can list all users. To add a new service, add one entry in `Secure_Api_GateWays/src/proxy/routes.config.js`.
-
-## Try it in your browser
-
-When it is running (see [Run it on your computer](#run-it-on-your-computer)):
-
-- http://localhost:5000/docs : Swagger page. Log in, click Authorize, paste the token, try the endpoints.
-- http://localhost:5000/demo : a simple demo page with buttons. It shows a cache hit, a missing token (401), a fake admin header (403), a used-after-logout token (401) and too many requests (429).
+A backend often has many small services. Without a gateway, each one has to check logins and be open to the internet. A gateway sits in front of them: clients only talk to the gateway, it checks the login once, and the services stay hidden. Think of a hotel desk. You show your ID at the desk, then go to your room, and the rooms never check ID.
 
 ## Architecture
 
-This is how a request travels:
+Every request goes through the gateway. Nothing reaches the User Service directly.
 
 ```mermaid
-flowchart TD
-    C["Client (browser, app, curl)"] -->|HTTPS| CD["Caddy: free HTTPS (on a server)"]
-    CD --> M
-
-    subgraph GW["API Gateway :5000 (the only public service)"]
-        M["1. Security headers, CORS, request id, logging"] --> RL["2. Rate limit per IP"]
-        RL --> A["3a. /api/v1/auth/*<br/>register, login, refresh, logout"]
-        RL --> P["3b. /api/users/*<br/>verify JWT, check role, Redis cache, proxy"]
-    end
-
-    A -->|secret token| US["User Service :5001 (private)"]
-    P -->|secret token + identity headers| US
-    US --> PG[("PostgreSQL: users table")]
-    RL -.->|rate-limit counters| R[("Redis")]
-    A -.->|sessions, refresh tokens| R
-    P -.->|session check, cache| R
+flowchart LR
+    C["Client<br/>(browser, app, curl)"] --> G["API Gateway<br/>checks login, role<br/>and rate limit"]
+    G -->|"only if allowed"| U["User Service<br/>(private)"]
+    U --> P[("PostgreSQL<br/>users")]
+    G <--> R[("Redis<br/>sessions, rate limit, cache")]
 ```
+
+In short:
+1. The client sends a request to the gateway.
+2. The gateway checks the login (JWT), the role and the rate limit. It uses Redis for sessions, rate-limit counters and cached replies. Register, login and token refresh also ask the User Service (to create a user, check a password, or look a user up).
+3. If the request is allowed, the gateway forwards it to the private User Service with a secret token.
+4. The User Service reads or writes the users in PostgreSQL and the answer goes back the same way.
+
+On a real server, Caddy sits in front of the gateway and adds HTTPS.
 
 | Part | Role | Public? |
 |---|---|---|
@@ -80,26 +61,7 @@ flowchart TD
 - **Safe input:** input validation, parameterised SQL, bcrypt.
 - **Logs:** a request id on every response and log line, plus health checks.
 
-## API
-
-Base URL: `http://localhost:5000`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/api/v1/auth/register` | none | Create an account (`name`, `email`, `password` 8 to 72 characters) |
-| POST | `/api/v1/auth/login` | none | Returns `accessToken` and `refreshToken` |
-| POST | `/api/v1/auth/refresh` | none | Exchange a refresh token for a new pair |
-| POST | `/api/v1/auth/logout` | Bearer | End the session |
-| GET | `/api/v1/auth/me` | Bearer | Decoded token claims |
-| GET | `/api/v1/auth/admin` | Bearer, ADMIN | Admin-only check |
-| GET | `/api/users/me` | Bearer | Your profile (cached 30 s) |
-| PATCH | `/api/users/me` | Bearer | Update your name |
-| GET | `/api/users` | Bearer, ADMIN | List users (newest 100) |
-| GET | `/health/live` · `/health/ready` | none | Liveness and readiness |
-
-Errors always look like `{ "success": false, "message": "...", "requestId": "..." }`.
-
-## Run it on your computer
+## Run it in 5 minutes
 
 ### What you need
 - **Git**: https://git-scm.com
@@ -165,13 +127,10 @@ docker compose exec \
   user-service npm run create-admin
 ```
 
-### Stop and reset
-```bash
-docker compose down        # stop
-docker compose down -v     # stop and delete the database and Redis data
-```
 
-### Troubleshooting
+<details>
+<summary>Something went wrong? Troubleshooting</summary>
+
 | Problem | Fix |
 |---|---|
 | `Set JWT_SECRET in .env` (or another name) | That value is missing or empty in `.env`. Fill it in and run again. |
@@ -180,7 +139,11 @@ docker compose down -v     # stop and delete the database and Redis data
 | Changed `.env` but nothing changed | Run `docker compose up --build --force-recreate`. |
 | Secrets rejected | `JWT_SECRET` and `JWT_REFRESH_SECRET` must each be at least 32 characters. |
 
-### Run without Docker (optional)
+</details>
+
+<details>
+<summary>Run without Docker</summary>
+
 You need Node.js 22, PostgreSQL and Redis running locally.
 ```bash
 createdb secure_api_gateway
@@ -196,6 +159,36 @@ PORT=5000 REDIS_URL=redis://localhost:6379 USER_SERVICE_URL=http://localhost:500
 JWT_SECRET=<32+ chars> JWT_REFRESH_SECRET=<other 32+ chars> npm start
 ```
 (Without `USER_SERVICE_AUTH=shared-secret`, the services skip the secret-token check, which is fine for local use only.)
+
+</details>
+
+To stop: `docker compose down` (add `-v` to also delete the data).
+
+## Try it in your browser
+
+After step 5:
+
+- http://localhost:5000/docs : Swagger page. Log in, click Authorize, paste the token, try the endpoints.
+- http://localhost:5000/demo : a simple demo page with buttons. It shows a cache hit, a missing token (401), a fake admin header (403), a used-after-logout token (401) and too many requests (429).
+
+## API
+
+Base URL: `http://localhost:5000`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/api/v1/auth/register` | none | Create an account (`name`, `email`, `password` 8 to 72 characters) |
+| POST | `/api/v1/auth/login` | none | Returns `accessToken` and `refreshToken` |
+| POST | `/api/v1/auth/refresh` | none | Exchange a refresh token for a new pair |
+| POST | `/api/v1/auth/logout` | Bearer | End the session |
+| GET | `/api/v1/auth/me` | Bearer | Decoded token claims |
+| GET | `/api/v1/auth/admin` | Bearer, ADMIN | Admin-only check |
+| GET | `/api/users/me` | Bearer | Your profile (cached 30 s) |
+| PATCH | `/api/users/me` | Bearer | Update your name |
+| GET | `/api/users` | Bearer, ADMIN | List users (newest 100) |
+| GET | `/health/live` · `/health/ready` | none | Liveness and readiness |
+
+Errors always look like `{ "success": false, "message": "...", "requestId": "..." }`.
 
 ## Testing
 
@@ -280,49 +273,13 @@ secure-api-gateway/
 
 ## What I would do next
 
-The core works, but it is not finished. My top five:
+1. Automated unit and integration tests in CI.
+2. Metrics and alerts (Prometheus, Grafana).
+3. Detect stolen refresh tokens, and lock accounts after many failed logins.
+4. Database migrations instead of one `schema.sql`.
+5. Several gateway copies behind a load balancer. The gateway keeps no state in memory, so this works. Set `TRUST_PROXY_HOPS` to the number of proxies in front.
 
-1. Add automated tests and run them in CI.
-2. Add metrics and alerts (Prometheus, Grafana).
-3. Detect stolen refresh tokens and lock accounts after many failed logins.
-4. Use database migrations instead of one `schema.sql`.
-5. Run several gateway copies behind a load balancer.
-
-**To scale**
-- Run more gateway copies. They keep no state in memory, so this works. Set `TRUST_PROXY_HOPS` to the number of proxies in front.
-- Use managed Redis and PostgreSQL, with backups and a connection pooler.
-- Cache more endpoints.
-- Use a better rate limit (sliding window, per user and per route).
-- Make the rate-limit counter atomic with one Redis script.
-
-**For security**
-- If an old refresh token is used again, end the whole session.
-- Lock accounts after many failed logins.
-- Allow one session per device.
-- Use short-lived signed tokens or mutual TLS between services, and rotate secrets.
-- Keep secrets in a secrets manager, not a `.env` file.
-- Add email verification, password reset and two-factor login.
-- Scan dependencies and images in CI.
-
-**For reliability**
-- Add a circuit breaker and retries (a 5 second timeout exists already).
-- Add idempotency keys for `POST`.
-- Run on Cloud Run or Kubernetes with autoscaling.
-- Deploy with no downtime.
-
-**For monitoring**
-- A `/metrics` endpoint and a Grafana dashboard.
-- Central log search by `X-Request-ID`.
-- Tracing with OpenTelemetry, and alerts.
-
-**For code quality**
-- Jest and Supertest tests, run in CI.
-- Run the load test in CI.
-- Deploy automatically from CI.
-- Terraform for the server.
-- ESLint and Prettier.
-- Move the `/me` cache rule and admin check from the proxy code into `routes.config.js`.
-- API keys for other programs, and API versions (`/api/v2/`).
+Later: managed Redis and PostgreSQL, a sliding-window rate limit per user and route, one session per device, short-lived signed tokens or mutual TLS between services, a secrets manager, a circuit breaker with retries, tracing with OpenTelemetry, Terraform, and moving the `/me` cache rule and admin check from the proxy code into `routes.config.js`.
 
 ## Author
 
