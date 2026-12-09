@@ -41,41 +41,6 @@ When it is running (see [Run it on your computer](#run-it-on-your-computer)):
 
 This is how a request travels:
 
-```text
-  Client (browser, app, curl)
-          │  HTTPS
-          ▼
-  ┌───────────────┐
-  │     Caddy     │  free HTTPS certificates (on a server)
-  └───────┬───────┘
-          ▼
-┌──────────────────────────────────────────────────────────┐
-│ API GATEWAY :5000  (the only public service)             │
-│                                                          │
-│ 1. Security headers, CORS, request id, logging           │
-│ 2. Rate limit per IP (counter kept in Redis)             │
-│ 3. Route the request:                                    │
-│      /api/v1/auth/*  register, login, refresh, logout    │
-│      /api/users/*    verify JWT, check role,             │
-│                      Redis cache, then proxy             │
-└───────┬───────────────────────────────────┬──────────────┘
-        │ every call carries                │ sessions, refresh
-        │ the secret token                  │ tokens, cache
-        ▼                                   ▼
-┌─────────────────────────┐        ┌──────────────────────┐
-│ USER SERVICE :5001      │        │ REDIS                │
-│ private, trusts gateway │        │ fast in-memory store │
-└────────────┬────────────┘        └──────────────────────┘
-             ▼
-┌─────────────────────────┐
-│ POSTGRESQL              │
-│ the users table         │
-└─────────────────────────┘
-```
-
-<details>
-<summary>Show the same diagram as a rendered graphic (GitHub draws this one)</summary>
-
 ```mermaid
 flowchart TD
     C["Client (browser, app, curl)"] -->|HTTPS| CD["Caddy: free HTTPS (on a server)"]
@@ -90,10 +55,10 @@ flowchart TD
     A -->|secret token| US["User Service :5001 (private)"]
     P -->|secret token + identity headers| US
     US --> PG[("PostgreSQL: users table")]
-    GW <-->|sessions, refresh tokens,<br/>rate limits, cache| R[("Redis")]
+    RL -.->|rate-limit counters| R[("Redis")]
+    A -.->|sessions, refresh tokens| R
+    P -.->|session check, cache| R
 ```
-
-</details>
 
 | Part | Role | Public? |
 |---|---|---|
