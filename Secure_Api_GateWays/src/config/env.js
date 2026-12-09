@@ -9,7 +9,9 @@ module.exports = {
     refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || "7d",
     jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
     userServiceUrl: (process.env.USER_SERVICE_URL || "http://user-service:5001").replace(/\/+$/, ""),
+    // "none" (local dev), "shared-secret" (VM / Docker Compose) or "iam" (Google Cloud Run)
     userServiceAuth: process.env.USER_SERVICE_AUTH || "none",
+    internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN,
     userServiceTimeoutMs: Number(process.env.USER_SERVICE_TIMEOUT_MS) || 5000,
     clientOrigin: process.env.CLIENT_ORIGIN || "*",
     trustProxyHops: Number(process.env.TRUST_PROXY_HOPS) || 1,

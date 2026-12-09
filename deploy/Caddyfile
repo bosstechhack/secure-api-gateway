@@ -1,0 +1,6 @@
+# Caddy terminates HTTPS (certificates from Let's Encrypt, renewed automatically)
+# and forwards every request to the gateway container.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy gateway:8080
+}

@@ -25,6 +25,7 @@ async function request(path, { method = "GET", body, headers = {} } = {}) {
     if (body !== undefined) requestHeaders["Content-Type"] = "application/json";
     const idToken = await getIdToken();
     if (idToken) requestHeaders["X-Serverless-Authorization"] = `Bearer ${idToken}`;
+    if (config.userServiceAuth === "shared-secret") requestHeaders["X-Internal-Token"] = config.internalServiceToken;
 
     const response = await fetch(new URL(path, `${config.userServiceUrl}/`), {
         method,
@@ -46,8 +47,10 @@ function attachInvocationIdentity(req) {
         delete req.headers["x-serverless-authorization"];
         delete req.headers["x-authenticated-user-id"];
         delete req.headers["x-authenticated-user-role"];
+        delete req.headers["x-internal-token"];
         req.headers["x-request-id"] = req.requestId;
         if (idToken) req.headers["x-serverless-authorization"] = `Bearer ${idToken}`;
+        if (config.userServiceAuth === "shared-secret") req.headers["x-internal-token"] = config.internalServiceToken;
         req.headers["x-authenticated-user-id"] = req.user.id;
         req.headers["x-authenticated-user-role"] = req.user.role;
     });

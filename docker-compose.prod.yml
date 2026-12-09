@@ -1,0 +1,49 @@
+# Production overrides for a single VM.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Only Caddy is reachable from the internet (ports 80 and 443). Caddy gets a free
+# HTTPS certificate for $DOMAIN and forwards traffic to the gateway. PostgreSQL,
+# Redis and the User Service stay on the private Docker network.
+
+services:
+  postgres:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+
+  user-service:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    ports: !reset []
+
+  gateway:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:?Set CLIENT_ORIGIN to your frontend URL in .env}
+      TRUST_PROXY_HOPS: 1
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      gateway:
+        condition: service_started
+
+volumes:
+  caddy-data:
+  caddy-config:
