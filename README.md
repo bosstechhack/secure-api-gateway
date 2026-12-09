@@ -1,6 +1,6 @@
 # Secure API Gateway
 
-**A single, secure entry point for backend services.** It handles login, JWT sessions, role checks, rate limiting and caching, then forwards requests to a private service that trusts it through a shared secret.
+An API gateway I built with Node.js. It is the one door to my backend. It checks who you are, then passes your request to a private service.
 
 ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?logo=express)
@@ -9,61 +9,111 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 [![CI](https://github.com/bosstechhack/secure-api-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/bosstechhack/secure-api-gateway/actions/workflows/ci.yml)
 
+**Jump to:** [Why a gateway](#what-is-an-api-gateway) · [What I built](#what-i-built) · [Try it](#try-it-in-your-browser) · [Architecture](#architecture) · [Features](#features) · [API](#api) · [Run it](#run-it-on-your-computer) · [Tests](#testing) · [Load test](#load-test) · [Deploy](#deploy) · [Folders](#project-structure) · [Trade-offs](#decisions-i-made-and-what-they-cost) · [What next](#what-i-would-do-next)
+
 ---
 
-## What it does
+## What is an API gateway?
 
-- Users **register, log in, refresh tokens and log out**.
-- Logged-in users **read and edit their profile**. Admins can **list all users**.
-- Every request goes through the gateway first. It decides **who you are** (JWT), **what you may do** (roles), **how often you may call** (rate limit) and **whether it already has the answer** (Redis cache). Only then does it call the User Service.
+A backend often has many small services, like users, orders and payments. Without a gateway, each service must check logins and be open to the internet.
+
+A gateway sits in front of them. Clients only talk to the gateway. It checks the login once, then sends the request to the right service. The services stay hidden.
+
+Think of a hotel desk. You show your ID at the desk, then go to your room. The rooms never check ID.
+
+## What I built
+
+- **Gateway** (`Secure_Api_GateWays/`): the public part. Register, login, JWT tokens, roles, rate limit, cache, and forwarding.
+- **User Service** (`User_Service/`): private. It stores users in PostgreSQL. It only accepts calls that have the gateway's secret token.
+- **Redis**: stores sessions, rate-limit counters and cached replies.
+- **PostgreSQL**: stores the users.
+
+You can register, log in, log out, see and edit your profile. Admins can list all users. To add a new service, add one entry in `Secure_Api_GateWays/src/proxy/routes.config.js`.
 
 ## Try it in your browser
 
-Once the gateway is running (see [Quick start](#quick-start-run-it-on-your-computer)):
+When it is running (see [Run it on your computer](#run-it-on-your-computer)):
 
-- **http://localhost:5000/docs**: interactive API docs (Swagger UI). Log in, click **Authorize**, paste the token, and call any endpoint.
-- **http://localhost:5000/demo**: a one-page demo. Register, log in, read your profile (the second click shows `X-Cache: HIT`), and run the security checks: no token (401), a forged ADMIN header (403), a token reused after logout (401), and a burst of 120 requests (429).
+- http://localhost:5000/docs : Swagger page. Log in, click Authorize, paste the token, try the endpoints.
+- http://localhost:5000/demo : a simple demo page with buttons. It shows a cache hit, a missing token (401), a fake admin header (403), a used-after-logout token (401) and too many requests (429).
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    C[Client] -->|HTTPS| CD[Caddy]
-    CD --> GW
+This is how a request travels:
 
-    subgraph GW[API Gateway]
-        direction TB
-        M[helmet, CORS, request id, logging] --> RL[Rate limit per IP]
-        RL --> A["/api/v1/auth: register, login, refresh, logout"]
-        RL --> P["/api/users/*: verify JWT, check role, cache, proxy"]
+```text
+  Client (browser, app, curl)
+          │  HTTPS
+          ▼
+  ┌───────────────┐
+  │     Caddy     │  free HTTPS certificates (on a server)
+  └───────┬───────┘
+          ▼
+┌──────────────────────────────────────────────────────────┐
+│ API GATEWAY :5000  (the only public service)             │
+│                                                          │
+│ 1. Security headers, CORS, request id, logging           │
+│ 2. Rate limit per IP (counter kept in Redis)             │
+│ 3. Route the request:                                    │
+│      /api/v1/auth/*  register, login, refresh, logout    │
+│      /api/users/*    verify JWT, check role,             │
+│                      Redis cache, then proxy             │
+└───────┬───────────────────────────────────┬──────────────┘
+        │ every call carries                │ sessions, refresh
+        │ the secret token                  │ tokens, cache
+        ▼                                   ▼
+┌─────────────────────────┐        ┌──────────────────────┐
+│ USER SERVICE :5001      │        │ REDIS                │
+│ private, trusts gateway │        │ fast in-memory store │
+└────────────┬────────────┘        └──────────────────────┘
+             ▼
+┌─────────────────────────┐
+│ POSTGRESQL              │
+│ the users table         │
+└─────────────────────────┘
+```
+
+<details>
+<summary>Show the same diagram as a rendered graphic (GitHub draws this one)</summary>
+
+```mermaid
+flowchart TD
+    C["Client (browser, app, curl)"] -->|HTTPS| CD["Caddy: free HTTPS (on a server)"]
+    CD --> M
+
+    subgraph GW["API Gateway :5000 (the only public service)"]
+        M["1. Security headers, CORS, request id, logging"] --> RL["2. Rate limit per IP"]
+        RL --> A["3a. /api/v1/auth/*<br/>register, login, refresh, logout"]
+        RL --> P["3b. /api/users/*<br/>verify JWT, check role, Redis cache, proxy"]
     end
 
-    A -->|internal call + secret token| US[User Service]
-    P -->|identity headers + secret token| US
-    GW <--> R[("Redis: sessions, rate limits, cache")]
-    US --> PG[("PostgreSQL")]
+    A -->|secret token| US["User Service :5001 (private)"]
+    P -->|secret token + identity headers| US
+    US --> PG[("PostgreSQL: users table")]
+    GW <-->|sessions, refresh tokens,<br/>rate limits, cache| R[("Redis")]
 ```
+
+</details>
 
 | Part | Role | Public? |
 |---|---|---|
-| **Gateway** (Node, Express 5) | Auth, sessions, RBAC, rate limiting, caching, reverse proxy | Yes, through Caddy |
-| **User Service** (Node, Express 5) | Owns the `users` table, bcrypt hashing, profile data | No, private network only |
-| **PostgreSQL 16** | Persistent user data | No |
-| **Redis 7** | Sessions, refresh tokens, rate-limit counters, response cache | No |
+| Gateway (Node, Express 5) | Auth, sessions, roles, rate limiting, caching, reverse proxy | Yes, through Caddy |
+| User Service (Node, Express 5) | Owns the `users` table, bcrypt, profile data | No, private network only |
+| PostgreSQL 16 | User data | No |
+| Redis 7 | Sessions, refresh tokens, rate-limit counters, cache | No |
 
-## Key features
+## Features
 
-| Feature | How it works |
-|---|---|
-| **JWT access + refresh tokens** | Access token lasts 15 min, refresh token 7 days, each signed with its own secret. |
-| **Refresh-token rotation** | Every refresh issues a new pair. The old refresh token stops working. |
-| **Instant logout** | Each token carries a session id (`sid`). Logout deletes it in Redis, so the token dies immediately. |
-| **Role-based access control** | `USER` and `ADMIN` roles. Admin routes return 403 for everyone else. |
-| **Rate limiting** | Redis counter per IP (100 requests per 60 seconds by default). Returns 429 when exceeded. It runs before login, so it also slows password guessing. |
-| **Response caching** | `GET /api/users/me` is cached in Redis for 30 seconds and cleared when the profile changes. |
-| **Service-to-service trust** | The User Service only accepts calls that carry the gateway's secret token. Identity headers sent by clients are stripped, so they can't be forged. |
-| **Safe input handling** | express-validator on login and register, 32 KB body limit, parameterised SQL, bcrypt (cost 12). |
-| **Observability** | Request id on every response (`X-Request-ID`) and in every log line, plus `/health/live` and `/health/ready`. |
+- **Reverse proxy:** the gateway is the only public door. It checks the token, then forwards `/api/users/*` to the private User Service and adds the secret token.
+- **JWT tokens:** access token for 15 minutes, refresh token for 7 days.
+- **Refresh rotation:** each refresh gives a new pair. The old one stops working.
+- **Instant logout:** the session is deleted in Redis, so the token dies at once.
+- **Roles:** `USER` and `ADMIN`. Others get 403 on admin routes.
+- **Rate limit:** 100 requests per minute per IP. After that, 429.
+- **Cache:** your profile is cached in Redis for 30 seconds.
+- **Trust between services:** fake identity headers from clients are removed.
+- **Safe input:** input validation, parameterised SQL, bcrypt.
+- **Logs:** a request id on every response and log line, plus health checks.
 
 ## API
 
@@ -84,7 +134,7 @@ Base URL: `http://localhost:5000`
 
 Errors always look like `{ "success": false, "message": "...", "requestId": "..." }`.
 
-## Quick start (run it on your computer)
+## Run it on your computer
 
 ### What you need
 - **Git**: https://git-scm.com
@@ -182,9 +232,9 @@ JWT_SECRET=<32+ chars> JWT_REFRESH_SECRET=<other 32+ chars> npm start
 ```
 (Without `USER_SERVICE_AUTH=shared-secret`, the services skip the secret-token check, which is fine for local use only.)
 
-## Test it
+## Testing
 
-`scripts/smoke-test.sh` runs **18 end-to-end checks** against a running stack: register, duplicate email, wrong password, login, profile through the proxy, a Redis cache hit, cache clearing, a forged ADMIN header (blocked), a direct call to the User Service without the secret (blocked), refresh rotation, logout and token revocation. GitHub Actions runs it on every push and pull request.
+`scripts/smoke-test.sh` runs 17 end-to-end checks (18 when you also pass the User Service address, as in the command below) against a running stack: register, duplicate email, wrong password, login, profile through the proxy, a Redis cache hit, cache clearing, a forged ADMIN header (blocked), a direct call to the User Service without the secret (blocked), refresh rotation, logout and token revocation. GitHub Actions runs it on every push and pull request.
 
 ```bash
 bash scripts/smoke-test.sh http://localhost:5000 http://localhost:5001
@@ -247,7 +297,7 @@ secure-api-gateway/
 └── docker-compose.yml, docker-compose.prod.yml, .env.example
 ```
 
-## Design decisions and trade-offs
+## Decisions I made and what they cost
 
 | Decision | Why | Trade-off |
 |---|---|---|
@@ -259,15 +309,57 @@ secure-api-gateway/
 
 ## Known limitations
 
-- One active session per user: logging in on a second device logs out the first.
+- One active session per user. Logging in on a second device logs out the first.
 - Gmail addresses are normalised (dots removed) before storage.
-- No automated unit tests yet. The smoke test covers the main flows.
+- No unit tests yet. The smoke test covers the main flows.
 
-## Roadmap
+## What I would do next
 
-- New services behind the gateway, such as an AI company-filing Q&A service: add one entry in `src/proxy/routes.config.js` and it is automatically protected
+The core works, but it is not finished. My top five:
+
+1. Add automated tests and run them in CI.
+2. Add metrics and alerts (Prometheus, Grafana).
+3. Detect stolen refresh tokens and lock accounts after many failed logins.
+4. Use database migrations instead of one `schema.sql`.
+5. Run several gateway copies behind a load balancer.
+
+**To scale**
+- Run more gateway copies. They keep no state in memory, so this works. Set `TRUST_PROXY_HOPS` to the number of proxies in front.
+- Use managed Redis and PostgreSQL, with backups and a connection pooler.
+- Cache more endpoints.
+- Use a better rate limit (sliding window, per user and per route).
+- Make the rate-limit counter atomic with one Redis script.
+
+**For security**
+- If an old refresh token is used again, end the whole session.
+- Lock accounts after many failed logins.
+- Allow one session per device.
+- Use short-lived signed tokens or mutual TLS between services, and rotate secrets.
+- Keep secrets in a secrets manager, not a `.env` file.
+- Add email verification, password reset and two-factor login.
+- Scan dependencies and images in CI.
+
+**For reliability**
+- Add a circuit breaker and retries (a 5 second timeout exists already).
+- Add idempotency keys for `POST`.
+- Run on Cloud Run or Kubernetes with autoscaling.
+- Deploy with no downtime.
+
+**For monitoring**
+- A `/metrics` endpoint and a Grafana dashboard.
+- Central log search by `X-Request-ID`.
+- Tracing with OpenTelemetry, and alerts.
+
+**For code quality**
+- Jest and Supertest tests, run in CI.
+- Run the load test in CI.
+- Deploy automatically from CI.
+- Terraform for the server.
+- ESLint and Prettier.
+- Move the `/me` cache rule and admin check from the proxy code into `routes.config.js`.
+- API keys for other programs, and API versions (`/api/v2/`).
 
 ## Author
 
-**Ashish Ranjan**, B.Tech CSE, IIIT Kottayam
+Ashish Ranjan, B.Tech CSE, IIIT Kottayam
 [GitHub](https://github.com/bosstechhack) · [LinkedIn](https://www.linkedin.com/in/ashish-ranjan-5556922a1)
