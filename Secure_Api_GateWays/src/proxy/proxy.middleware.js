@@ -1,19 +1,3 @@
-// const { createProxyMiddleware } = require("http-proxy-middleware");
-// const routes = require("./routes.config");
-
-// function registerProxy(app) {
-//     for (const [path, config] of Object.entries(routes)) {
-//         app.use(
-//             path,
-//             createProxyMiddleware({
-//                 target: config.target,
-//                 changeOrigin: true,
-//             })
-//         );
-//     }
-// }
-
-// module.exports = registerProxy;
 const cacheService = require("../services/cache.service");
 const { createProxyMiddleware, responseInterceptor } = require("http-proxy-middleware");
 const authenticate = require("../middlewares/auth.middleware");

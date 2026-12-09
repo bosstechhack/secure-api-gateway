@@ -1,13 +1,14 @@
 FROM node:22-alpine
 
+ENV NODE_ENV=production
 WORKDIR /app
 
 COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
-RUN npm install
+COPY --chown=node:node . .
 
-COPY . .
+USER node
+EXPOSE 8080
 
-EXPOSE 5000
-
-CMD ["npm", "start"]
+CMD ["node", "src/server.js"]

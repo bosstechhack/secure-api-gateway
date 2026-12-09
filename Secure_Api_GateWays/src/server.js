@@ -9,14 +9,11 @@ async function startServer() {
     if (Buffer.byteLength(config.jwtSecret, "utf8") < 32 || Buffer.byteLength(config.jwtRefreshSecret, "utf8") < 32) {
         throw new Error("JWT secrets must each contain at least 32 bytes");
     }
-    if (config.nodeEnv === "production" && config.userServiceAuth !== "iam") {
-        throw new Error("USER_SERVICE_AUTH=iam is required in production");
+    if (config.userServiceAuth === "shared-secret" && !config.internalServiceToken) {
+        throw new Error("INTERNAL_SERVICE_TOKEN is required");
     }
-    if (config.nodeEnv === "production" && config.clientOrigin.split(",").some((origin) => origin.trim() === "*")) {
-        throw new Error("Set CLIENT_ORIGIN to the allowed client origin(s) in production");
-    }
-    if (config.nodeEnv === "production" && !config.userServiceUrl.startsWith("https://")) {
-        throw new Error("USER_SERVICE_URL must be the HTTPS Cloud Run URL in production");
+    if (config.nodeEnv === "production" && config.clientOrigin === "*") {
+        throw new Error("Set CLIENT_ORIGIN in production");
     }
 
     await redisClient.connect();

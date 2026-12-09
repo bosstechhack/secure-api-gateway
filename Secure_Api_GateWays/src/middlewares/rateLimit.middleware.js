@@ -17,7 +17,7 @@ async function rateLimiter(req, res, next) {
         return res.status(429).json({
             success: false,
             message: "Too many requests. Please try again later.",
-            requestId: req.id,
+            requestId: req.requestId,
         });
     }
 

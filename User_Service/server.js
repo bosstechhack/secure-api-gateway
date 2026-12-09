@@ -2,12 +2,13 @@ const express = require("express");
 const pool = require("./src/config/db");
 const userRoutes = require("./routes/user.routes");
 const internalUserRoutes = require("./routes/internal-user.routes");
+const requireInternalToken = require("./src/middlewares/internalAuth.middleware");
 
 const app = express();
 
 app.use(express.json({ limit: "32kb" }));
-app.use("/users", userRoutes);
-app.use("/internal/users", internalUserRoutes);
+app.use("/users", requireInternalToken, userRoutes);
+app.use("/internal/users", requireInternalToken, internalUserRoutes);
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res) => {
