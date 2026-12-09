@@ -21,11 +21,13 @@ function registerProxy(app) {
                 }
                 await userServiceClient.attachInvocationIdentity(req);
                 if (config.cache && req.method === "GET" && req.path === "/me") {
-                    const cached = await cacheService.get(cacheKey(req));
+                    req.cacheKey = cacheKey(req);
+                    const cached = await cacheService.get(req.cacheKey);
                     if (cached) {
-                        res.type("application/json").send(cached);
+                        res.set("X-Cache", "HIT").type("application/json").send(cached);
                         return;
                     }
+                    res.set("X-Cache", "MISS");
                 } else if (req.method !== "GET" && req.path === "/me") {
                     await cacheService.remove(cacheKey(req));
                 }
@@ -50,11 +52,9 @@ function registerProxy(app) {
                     }
                 },
                 proxyRes: responseInterceptor(async (responseBuffer, proxyRes, req) => {
-                    if (
-                        config.cache && req.method === "GET" && req.path === "/me" &&
-                        proxyRes.statusCode >= 200 && proxyRes.statusCode < 300
-                    ) {
-                        await cacheService.set(cacheKey(req), responseBuffer.toString("utf8"), config.cacheTTL);
+                    // The proxy rewrites req.url, so we use the key saved before forwarding.
+                    if (req.cacheKey && proxyRes.statusCode >= 200 && proxyRes.statusCode < 300) {
+                        await cacheService.set(req.cacheKey, responseBuffer.toString("utf8"), config.cacheTTL);
                     }
                     return responseBuffer;
                 }),

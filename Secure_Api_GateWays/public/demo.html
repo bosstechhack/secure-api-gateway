@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure API Gateway: live demo</title>
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <h1>Secure API Gateway: live demo</h1>
+  <p>Every button calls this gateway for real. <a href="/docs">API docs</a></p>
+
+  <section>
+    <h2>1. Account</h2>
+    <input id="name" placeholder="Name" value="Demo User">
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password" value="password123">
+    <button id="register">Register</button>
+    <button id="login">Log in</button>
+    <button id="refresh">Refresh token</button>
+    <button id="logout">Log out</button>
+    <p>Access token: <code id="token">(not logged in)</code></p>
+  </section>
+
+  <section>
+    <h2>2. Use the API</h2>
+    <button id="profile">Get my profile</button>
+    <span>Click twice: the second answer comes from the Redis cache (<code>X-Cache: HIT</code>).</span>
+  </section>
+
+  <section>
+    <h2>3. Security checks</h2>
+    <button id="noToken">Call without a token</button>
+    <button id="fakeAdmin">Fake an ADMIN header</button>
+    <button id="oldToken">Reuse the token after logout</button>
+    <button id="burst">Send 120 quick requests</button>
+    <p class="hint">Expected: 401, 403, 401, then some 429. The burst blocks your IP for up to a minute.</p>
+  </section>
+
+  <section>
+    <h2>Result</h2>
+    <pre id="out">Press a button.</pre>
+  </section>
+
+  <script src="demo.js"></script>
+</body>
+</html>

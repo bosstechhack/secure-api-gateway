@@ -16,6 +16,7 @@ check() { # name expected actual
     if [[ "$2" == "$3" ]]; then echo "PASS  $1"; else echo "FAIL  $1 (expected $2, got $3)"; failures=$((failures + 1)); fi
 }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+cache_header() { curl -s -D - -o /dev/null "$@" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-cache" {print $2}'; }
 
 check "liveness"  200 "$(status "$G/health/live")"
 check "readiness" 200 "$(status "$G/health/ready")"
@@ -36,6 +37,7 @@ check "login returns tokens" true "$([[ "$TOKEN" != null && "$REFRESH" != null ]
 AUTH=(-H "Authorization: Bearer $TOKEN")
 check "no token" 401 "$(status "$G/api/users/me")"
 check "profile via proxy" 200 "$(status "${AUTH[@]}" "$G/api/users/me")"
+check "profile served from Redis cache" HIT "$(cache_header "${AUTH[@]}" "$G/api/users/me")"
 check "update name" 200 "$(status -X PATCH "${AUTH[@]}" -H 'Content-Type: application/json' -d '{"name":"Smoke Renamed"}' "$G/api/users/me")"
 check "cache cleared after update" "Smoke Renamed" "$(curl -s "${AUTH[@]}" "$G/api/users/me" | jq -r '.data.name')"
 check "forged role header ignored" 403 "$(status "${AUTH[@]}" -H 'x-authenticated-user-role: ADMIN' "$G/api/users")"

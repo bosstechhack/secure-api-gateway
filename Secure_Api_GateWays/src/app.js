@@ -1,4 +1,8 @@
+const fs = require("fs");
+const path = require("path");
 const express = require("express");
+const swaggerUi = require("swagger-ui-express");
+const YAML = require("yaml");
 const helmet = require("helmet");
 const cors = require("cors");
 const redisClient = require("./config/redis");
@@ -15,11 +19,17 @@ const app = express();
 const allowedOrigins = config.clientOrigin.split(",").map((origin) => origin.trim());
 
 app.set("trust proxy", config.trustProxyHops);
+
+// API docs. Mounted above helmet because Swagger UI needs inline scripts that helmet blocks.
+const apiSpec = YAML.parse(fs.readFileSync(path.join(__dirname, "openapi.yaml"), "utf8"));
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(apiSpec));
+
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins.includes("*") ? "*" : allowedOrigins }));
 app.use(express.json({ limit: "32kb" }));
 app.use(requestId);
 app.use(loggerMiddleware);
+app.use("/demo", express.static(path.join(__dirname, "../public"), { index: "demo.html" }));
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res, next) => {
