@@ -2,10 +2,34 @@ const cacheService = require("../services/cache.service");
 const { createProxyMiddleware, responseInterceptor } = require("http-proxy-middleware");
 const authenticate = require("../middlewares/auth.middleware");
 const userServiceClient = require("../services/user-service.client");
+const { userServiceTimeoutMs } = require("../config/env");
 const routes = require("./routes.config");
 
 function cacheKey(req) {
     return `cache:user:${req.user.id}:${req.originalUrl}`;
+}
+
+// Without this, a frozen service keeps the client waiting forever.
+// The limit covers the whole exchange: connecting, waiting and reading the response.
+function limitDuration(proxyReq) {
+    const timer = setTimeout(() => {
+        const error = new Error(`No complete response within ${userServiceTimeoutMs}ms`);
+        error.code = "ETIMEDOUT";
+        proxyReq.destroy(error);
+    }, userServiceTimeoutMs);
+    proxyReq.once("close", () => clearTimeout(timer));
+}
+
+// express.json() has already read the request stream, so the body has to be written again.
+// Check for undefined, not for an empty object: the client's Content-Length is forwarded
+// even for {}, and the service would wait forever for bytes that never arrive.
+function forwardParsedBody(proxyReq, req) {
+    if (req.body === undefined) return;
+    const body = JSON.stringify(req.body);
+    proxyReq.removeHeader("transfer-encoding");
+    proxyReq.removeHeader("content-encoding"); // express.json() already decompressed it
+    proxyReq.setHeader("content-length", Buffer.byteLength(body));
+    proxyReq.write(body);
 }
 
 function registerProxy(app) {
@@ -44,12 +68,8 @@ function registerProxy(app) {
             selfHandleResponse: true,
             on: {
                 proxyReq: (proxyReq, req) => {
-                    if (req.body && Object.keys(req.body).length > 0) {
-                        const body = JSON.stringify(req.body);
-                        proxyReq.removeHeader("content-length");
-                        proxyReq.setHeader("content-length", Buffer.byteLength(body));
-                        proxyReq.write(body);
-                    }
+                    limitDuration(proxyReq);
+                    forwardParsedBody(proxyReq, req);
                 },
                 proxyRes: responseInterceptor(async (responseBuffer, proxyRes, req) => {
                     // The proxy rewrites req.url, so we use the key saved before forwarding.
