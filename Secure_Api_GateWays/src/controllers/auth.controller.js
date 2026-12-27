@@ -39,7 +39,7 @@ const login = asyncHandler(async (req, res) => {
 
 const refresh = asyncHandler(async (req, res) => {
 
-    const { refreshToken } = req.body;
+    const { refreshToken } = req.body || {};
 
     const tokens = await authService.refreshToken(refreshToken, req.requestId);
 

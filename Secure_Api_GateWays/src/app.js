@@ -46,7 +46,7 @@ app.use(rateLimiter);
 app.use("/api/v1/auth", authRoutes);
 registerProxy(app);
 
-app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
+app.use((req, res) => res.status(404).json({ success: false, message: "Route not found", requestId: req.requestId }));
 app.use(errorMiddleware);
 
 module.exports = app;
