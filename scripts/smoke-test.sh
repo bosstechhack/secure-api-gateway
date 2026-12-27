@@ -48,7 +48,6 @@ if [[ -n "$US" ]]; then
         "$(status -H 'x-authenticated-user-role: ADMIN' "$US/users")"
 fi
 
-sleep 1 # refresh tokens issued in the same second are identical
 NEW_REFRESH=$(curl -s -X POST "$G/api/v1/auth/refresh" -H 'Content-Type: application/json' \
     -d "{\"refreshToken\":\"$REFRESH\"}" | jq -r '.data.refreshToken')
 check "refresh issues new token" true "$([[ "$NEW_REFRESH" != null && "$NEW_REFRESH" != "$REFRESH" ]] && echo true || echo false)"

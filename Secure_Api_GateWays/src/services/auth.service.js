@@ -72,7 +72,10 @@ async function refreshToken(refreshTokenValue, requestId) {
 
     const accessToken = generateAccessToken(user, decoded.sid);
     const newRefreshToken = generateRefreshToken(user, decoded.sid);
-    await tokenService.storeSession(user.id, decoded.sid, newRefreshToken);
+    // The checks above only reject bad requests early; this atomic step is what makes the token single-use.
+    if (!(await tokenService.rotateRefreshToken(user.id, decoded.sid, refreshTokenValue, newRefreshToken))) {
+        throw new AppError("Invalid refresh token", 401);
+    }
     return { accessToken, refreshToken: newRefreshToken };
 }
 
