@@ -25,6 +25,7 @@ async function freePort() {
 }
 
 // mode: "ok" | "freeze" (never answers) | "stall" (stops halfway) | "drop" (dies halfway)
+//     | "garbage" (answers with text that is not JSON)
 async function startFakeUserService() {
     const service = { mode: "ok", requests: [] };
     const user = { id: randomUUID(), name: "Test", email: "test@example.com", role: "USER", is_active: true };
@@ -41,6 +42,7 @@ async function startFakeUserService() {
             if (service.mode === "drop") setTimeout(() => res.destroy(), 50);
             return;
         }
+        if (service.mode === "garbage") return res.end("<html>oops</html>");
         res.end(JSON.stringify({ success: true, data: user }));
     });
 
@@ -155,4 +157,4 @@ async function startStack(extraEnv = {}) {
     };
 }
 
-module.exports = { startStack, REDIS_URL };
+module.exports = { startStack, freePort, REDIS_URL };

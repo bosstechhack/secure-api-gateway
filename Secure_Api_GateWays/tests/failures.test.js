@@ -1,6 +1,6 @@
 const request = require("supertest");
 const { createClient } = require("redis");
-const { startStack, REDIS_URL } = require("./helpers/stack");
+const { startStack, freePort, REDIS_URL } = require("./helpers/stack");
 
 jest.setTimeout(20000);
 
@@ -54,14 +54,35 @@ describe("User Service failures", () => {
         expect(stack.findErrorLog(res.body.requestId)).toBeDefined();
     });
 
-    test("login fails instead of hanging, and the real reason is logged", async () => {
-        stack.userService.mode = "freeze";
+    describe.each([
+        ["never answers", "freeze", 504, "TimeoutError"],
+        ["stops halfway through its answer", "stall", 504, "TimeoutError"],
+        ["dies halfway through its answer", "drop", 502, "terminated"],
+        ["answers with something that is not JSON", "garbage", 502, "SyntaxError"],
+    ])("when the service %s", (_name, mode, status, reason) => {
+        test.each(["login", "register", "refresh"])("%s returns a clear error and logs the reason", async (action) => {
+            const { refreshToken } = await login();
+            stack.userService.mode = mode;
 
-        const res = await api.post("/api/v1/auth/login").send(CREDENTIALS).timeout(3000);
+            const res = await api
+                .post(`/api/v1/auth/${action}`)
+                .send({ name: "Test", ...CREDENTIALS, refreshToken })
+                .timeout(3000);
 
-        expectErrorShape(res, 500);
-        expect(res.body.message).toBe("Internal Server Error");
-        expect(stack.findErrorLog(res.body.requestId).error).toContain("TimeoutError");
+            expectErrorShape(res, status);
+            expect(stack.findErrorLog(res.body.requestId).cause).toContain(reason);
+        });
+    });
+
+    test("login returns 502 when nothing is listening at the service address", async () => {
+        const alone = await startStack({ USER_SERVICE_URL: `http://127.0.0.1:${await freePort()}` });
+        try {
+            const res = await request(alone.url).post("/api/v1/auth/login").send(CREDENTIALS);
+            expectErrorShape(res, 502);
+            expect(alone.findErrorLog(res.body.requestId).cause).toContain("ECONNREFUSED");
+        } finally {
+            await alone.stop();
+        }
     });
 
     test("the gateway recovers once the service answers again", async () => {
@@ -227,7 +248,7 @@ describe("Refresh tokens", () => {
     test("a failed refresh does not burn the token", async () => {
         const { refreshToken } = await login();
         stack.userService.mode = "freeze";
-        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(500);
+        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(504);
         stack.userService.mode = "ok";
         await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(200);
     });

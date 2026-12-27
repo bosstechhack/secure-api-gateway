@@ -9,6 +9,15 @@ function publicMessage(err, statusCode) {
     return "Internal Server Error";
 }
 
+// The real reason is often wrapped: "Service unavailable" <- "fetch failed" <- ECONNREFUSED.
+function describeCauses(err) {
+    const causes = [];
+    for (let cause = err.cause; cause && causes.length < 5; cause = cause.cause) {
+        causes.push(cause.stack || String(cause));
+    }
+    return causes.length ? causes.join("\nCaused by: ") : undefined;
+}
+
 function errorMiddleware(err, req, res, next) {
     const statusCode = Number(err.statusCode) || 500;
 
@@ -20,8 +29,7 @@ function errorMiddleware(err, req, res, next) {
             path: req.originalUrl,
             statusCode,
             error: err.stack || String(err),
-            // fetch() only says "fetch failed"; the useful part (e.g. ECONNREFUSED) is in the cause.
-            cause: err.cause && (err.cause.stack || String(err.cause)),
+            cause: describeCauses(err),
         });
     }
 

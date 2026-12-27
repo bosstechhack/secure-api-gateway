@@ -1,4 +1,5 @@
 const config = require("../config/env");
+const AppError = require("../utils/AppError");
 
 let cachedIdToken;
 let tokenExpiresAt = 0;
@@ -20,6 +21,34 @@ async function getIdToken() {
     return cachedIdToken;
 }
 
+// Returns the response together with its body. If the service cannot be reached, breaks off or is
+// too slow, the client gets the same 502/504 as on the proxied routes.
+async function send(url, options) {
+    try {
+        const response = await fetch(url, {
+            ...options,
+            signal: AbortSignal.timeout(config.userServiceTimeoutMs), // also covers reading the body
+        });
+        const text = await response.text();
+        // An error page may not be JSON; its status code is enough. A success has to be readable.
+        const body = response.ok ? JSON.parse(text) : parseOrEmpty(text);
+        return { response, body };
+    } catch (error) {
+        if (error.name === "TimeoutError") {
+            throw new AppError("Service took too long to respond", 504, { cause: error });
+        }
+        throw new AppError("Service unavailable", 502, { cause: error });
+    }
+}
+
+function parseOrEmpty(text) {
+    try {
+        return JSON.parse(text) || {};
+    } catch {
+        return {};
+    }
+}
+
 async function request(path, { method = "GET", body, headers = {}, requestId } = {}) {
     const requestHeaders = { ...headers };
     if (requestId) requestHeaders["X-Request-ID"] = requestId;
@@ -28,13 +57,11 @@ async function request(path, { method = "GET", body, headers = {}, requestId } =
     if (idToken) requestHeaders["X-Serverless-Authorization"] = `Bearer ${idToken}`;
     if (config.userServiceAuth === "shared-secret") requestHeaders["X-Internal-Token"] = config.internalServiceToken;
 
-    const response = await fetch(new URL(path, `${config.userServiceUrl}/`), {
+    const { response, body: responseBody } = await send(new URL(path, `${config.userServiceUrl}/`), {
         method,
         headers: requestHeaders,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(config.userServiceTimeoutMs),
     });
-    const responseBody = await response.json().catch(() => ({}));
     if (!response.ok) {
         const error = new Error(responseBody.message || "User Service request failed");
         error.statusCode = response.status;
