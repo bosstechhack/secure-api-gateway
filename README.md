@@ -199,6 +199,16 @@ bash scripts/smoke-test.sh http://localhost:5000 http://localhost:5001
 ```
 (Needs `bash`, `curl` and `jq`. On Windows use Git Bash. If you see `$'\r': command not found`, run `sed -i 's/\r$//' scripts/smoke-test.sh` once.)
 
+**Failure tests** (Jest and Supertest) check how the gateway behaves when things break: Redis down, a frozen or crashing User Service, bad input, and many refreshes at once. They start their own gateway and a fake User Service, and only need a Redis on port 6379:
+
+```bash
+docker run --rm -d --name test-redis -p 6379:6379 redis:7-alpine
+cd Secure_Api_GateWays
+npm ci
+npm test
+docker stop test-redis
+```
+
 ## Load test
 
 `scripts/load-test.sh` uses [autocannon](https://github.com/mcollina/autocannon) to measure throughput and latency through the gateway. Start the stack with a high rate limit first, otherwise you only measure 429 answers:
@@ -269,11 +279,11 @@ secure-api-gateway/
 
 - One active session per user. Logging in on a second device logs out the first.
 - Gmail addresses are normalised (dots removed) before storage.
-- No unit tests yet. The smoke test covers the main flows.
+- No unit tests yet. The smoke test covers the main flows and the failure tests cover the gateway; the User Service has no tests of its own.
 
 ## What I would do next
 
-1. Automated unit and integration tests in CI.
+1. Unit tests, and tests for the User Service.
 2. Metrics and alerts (Prometheus, Grafana).
 3. Detect stolen refresh tokens, and lock accounts after many failed logins.
 4. Database migrations instead of one `schema.sql`.

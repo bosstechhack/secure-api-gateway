@@ -1,0 +1,175 @@
+const request = require("supertest");
+const { startStack } = require("./helpers/stack");
+
+jest.setTimeout(20000);
+
+const CREDENTIALS = { email: "test@example.com", password: "password123" };
+let stack;
+let api;
+
+beforeAll(async () => {
+    stack = await startStack();
+    api = request(stack.url);
+});
+
+afterAll(() => stack?.stop());
+
+afterEach(async () => {
+    stack.userService.mode = "ok";
+    if (stack.redis.state !== "up") {
+        stack.redis.setState("up");
+        await stack.waitUntil(async () => (await api.get("/health/ready")).status === 200, "Redis to reconnect");
+    }
+});
+
+async function login() {
+    const res = await api.post("/api/v1/auth/login").send(CREDENTIALS).expect(200);
+    return res.body.data;
+}
+
+function getProfile(token) {
+    // The unique query string keeps the answer from coming out of the cache.
+    return api.get(`/api/users/me?t=${Math.random()}`).auth(token, { type: "bearer" });
+}
+
+function expectErrorShape(res, status) {
+    expect(res.status).toBe(status);
+    expect(res.body).toMatchObject({ success: false, message: expect.any(String) });
+    expect(res.body.requestId).toBe(res.headers["x-request-id"]);
+}
+
+describe("User Service failures", () => {
+    test.each([
+        ["never answers", "freeze", 504],
+        ["stops halfway through its answer", "stall", 504],
+        ["dies halfway through its answer", "drop", 502],
+    ])("proxy returns a JSON error when the service %s", async (_name, mode, status) => {
+        const { accessToken } = await login();
+        stack.userService.mode = mode;
+
+        const res = await getProfile(accessToken).timeout(3000);
+
+        expectErrorShape(res, status);
+        expect(stack.findErrorLog(res.body.requestId)).toBeDefined();
+    });
+
+    test("login fails instead of hanging, and the real reason is logged", async () => {
+        stack.userService.mode = "freeze";
+
+        const res = await api.post("/api/v1/auth/login").send(CREDENTIALS).timeout(3000);
+
+        expectErrorShape(res, 500);
+        expect(res.body.message).toBe("Internal Server Error");
+        expect(stack.findErrorLog(res.body.requestId).error).toContain("TimeoutError");
+    });
+
+    test("the gateway recovers once the service answers again", async () => {
+        const { accessToken } = await login();
+        stack.userService.mode = "freeze";
+        await getProfile(accessToken).expect(504);
+        stack.userService.mode = "ok";
+        await getProfile(accessToken).expect(200);
+    });
+});
+
+describe("Redis failures", () => {
+    test.each([
+        ["is down", "down"],
+        ["stops answering", "frozen"],
+    ])("requests fail with a logged error when Redis %s", async (_name, state) => {
+        const { accessToken } = await login();
+        stack.redis.setState(state);
+
+        const res = await getProfile(accessToken).timeout(8000);
+
+        expectErrorShape(res, 500);
+        expect(stack.findErrorLog(res.body.requestId)).toBeDefined();
+        expect(stack.gatewayIsRunning()).toBe(true);
+        await api.get("/health/live").expect(200);
+    });
+});
+
+describe("Request IDs", () => {
+    test("login, register, refresh and proxied calls all pass the ID to the User Service", async () => {
+        const responses = [
+            await api.post("/api/v1/auth/login").send(CREDENTIALS),
+            await api.post("/api/v1/auth/register").send({ name: "Test", ...CREDENTIALS }),
+        ];
+        const session = responses[0].body.data;
+        responses.push(await api.post("/api/v1/auth/refresh").send({ refreshToken: session.refreshToken }));
+        responses.push(await getProfile(session.accessToken));
+
+        const received = stack.userService.requests.map((req) => req.headers["x-request-id"]);
+        for (const res of responses) {
+            expect(res.status).toBeLessThan(300);
+            expect(received).toContain(res.headers["x-request-id"]);
+        }
+    });
+});
+
+describe("Bad input", () => {
+    test("validation errors never contain the submitted password", async () => {
+        const password = "x".repeat(80);
+        const res = await api.post("/api/v1/auth/register").send({ name: "", email: "nope", password });
+
+        expectErrorShape(res, 400);
+        expect(res.body.errors.map((error) => error.path)).toEqual(expect.arrayContaining(["name", "email", "password"]));
+        expect(res.text).not.toContain(password);
+    });
+
+    test("malformed JSON is rejected without quoting it back", async () => {
+        const res = await api
+            .post("/api/v1/auth/login")
+            .set("Content-Type", "application/json")
+            .send('{"password": hunter2}');
+
+        expectErrorShape(res, 400);
+        expect(res.text).not.toContain("hunter2");
+    });
+
+    test.each(["/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh"])(
+        "%s without a body is a client error, not a 500",
+        async (path) => {
+            const res = await api.post(path);
+            expectErrorShape(res, path.endsWith("refresh") ? 401 : 400);
+        }
+    );
+
+    test.each([[{}], [[]], [{ name: "New name" }]])("PATCH /api/users/me forwards the body %j", async (body) => {
+        const { accessToken } = await login();
+
+        await api.patch("/api/users/me").auth(accessToken, { type: "bearer" }).send(body).timeout(3000).expect(200);
+
+        expect(JSON.parse(stack.userService.requests.at(-1).body)).toEqual(body);
+    });
+
+    test("unknown routes use the same error shape", async () => {
+        expectErrorShape(await api.get("/nope"), 404);
+    });
+});
+
+describe("Refresh tokens", () => {
+    test("only one of many parallel requests can use the same token", async () => {
+        const { refreshToken } = await login();
+
+        const responses = await Promise.all(
+            Array.from({ length: 10 }, () => api.post("/api/v1/auth/refresh").send({ refreshToken }))
+        );
+
+        const winners = responses.filter((res) => res.status === 200);
+        const losers = responses.filter((res) => res.status === 401);
+        expect([winners.length, losers.length]).toEqual([1, 9]);
+
+        // The new token works once, and the old one stays dead.
+        await api.post("/api/v1/auth/refresh").send({ refreshToken: winners[0].body.data.refreshToken }).expect(200);
+        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(401);
+    });
+
+    test("a failed refresh does not burn the token", async () => {
+        const { refreshToken } = await login();
+        stack.userService.mode = "freeze";
+        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(500);
+        stack.userService.mode = "ok";
+        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(200);
+    });
+});
