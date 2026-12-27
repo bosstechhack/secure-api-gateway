@@ -154,4 +154,4 @@ async function startStack() {
     };
 }
 
-module.exports = { startStack };
+module.exports = { startStack, REDIS_URL };

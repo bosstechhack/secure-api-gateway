@@ -1,5 +1,6 @@
 const request = require("supertest");
-const { startStack } = require("./helpers/stack");
+const { createClient } = require("redis");
+const { startStack, REDIS_URL } = require("./helpers/stack");
 
 jest.setTimeout(20000);
 
@@ -86,6 +87,24 @@ describe("Redis failures", () => {
         expect(stack.findErrorLog(res.body.requestId)).toBeDefined();
         expect(stack.gatewayIsRunning()).toBe(true);
         await api.get("/health/live").expect(200);
+    });
+});
+
+describe("Rate limit counter", () => {
+    test("a counter without an expiry is repaired, so an IP is never blocked for good", async () => {
+        const redis = createClient({ url: REDIS_URL.href });
+        await redis.connect();
+        try {
+            await api.get("/nope").expect(404); // makes sure the counter exists
+            const [key] = await redis.keys("rate_limit:*127.0.0.1");
+            await redis.persist(key);
+
+            await api.get("/nope").expect(404);
+
+            expect(await redis.ttl(key)).toBeGreaterThan(0);
+        } finally {
+            await redis.close();
+        }
     });
 });
 
