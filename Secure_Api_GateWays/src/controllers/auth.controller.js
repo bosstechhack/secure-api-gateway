@@ -8,6 +8,7 @@ const register = asyncHandler(async (req, res) => {
         name,
         email,
         password,
+        requestId: req.requestId,
     });
 
     return res.status(201).json({
@@ -25,6 +26,7 @@ const login = asyncHandler(async (req, res) => {
     const result = await authService.loginUser({
         email,
         password,
+        requestId: req.requestId,
     });
 
     res.status(200).json({
@@ -39,7 +41,7 @@ const refresh = asyncHandler(async (req, res) => {
 
     const { refreshToken } = req.body;
 
-    const tokens = await authService.refreshToken(refreshToken);
+    const tokens = await authService.refreshToken(refreshToken, req.requestId);
 
     res.status(200).json({
         success: true,

@@ -2,10 +2,12 @@ const express = require("express");
 const pool = require("./src/config/db");
 const userRoutes = require("./routes/user.routes");
 const internalUserRoutes = require("./routes/internal-user.routes");
+const { requestLogger, log } = require("./src/middlewares/requestLogger.middleware");
 const requireInternalToken = require("./src/middlewares/internalAuth.middleware");
 
 const app = express();
 
+app.use(requestLogger);
 app.use(express.json({ limit: "32kb" }));
 app.use("/users", requireInternalToken, userRoutes);
 app.use("/internal/users", requireInternalToken, internalUserRoutes);
@@ -22,8 +24,17 @@ app.get("/health/ready", async (req, res) => {
 });
 
 app.use((error, req, res, next) => {
-    console.error(error);
     const statusCode = Number(error.statusCode) || 500;
+    // Log the stack only: body-parser errors also carry the raw request body, which can hold a password.
+    if (statusCode >= 500) {
+        log("error", {
+            requestId: req.requestId,
+            method: req.method,
+            path: req.originalUrl,
+            statusCode,
+            error: error.stack || String(error),
+        });
+    }
     res.status(statusCode).json({
         success: false,
         message: statusCode < 500 ? error.message : "Internal server error",

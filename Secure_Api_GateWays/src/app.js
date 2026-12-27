@@ -26,16 +26,16 @@ app.use("/docs", swaggerUi.serve, swaggerUi.setup(apiSpec));
 
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins.includes("*") ? "*" : allowedOrigins }));
-app.use(express.json({ limit: "32kb" }));
 app.use(requestId);
 app.use(loggerMiddleware);
+app.use(express.json({ limit: "32kb" }));
 app.use("/demo", express.static(path.join(__dirname, "../public"), { index: "demo.html" }));
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res, next) => {
     try {
         await redisClient.ping();
-        await userService.request("health/ready");
+        await userService.request("health/ready", { requestId: req.requestId });
         res.status(200).json({ status: "ready" });
     } catch (error) {
         next(error);
