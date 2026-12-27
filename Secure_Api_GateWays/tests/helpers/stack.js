@@ -86,7 +86,7 @@ async function startRedisRelay() {
     return relay;
 }
 
-async function startStack() {
+async function startStack(extraEnv = {}) {
     const userService = await startFakeUserService();
     const redis = await startRedisRelay();
     const port = await freePort();
@@ -106,6 +106,7 @@ async function startStack() {
             USER_SERVICE_TIMEOUT_MS: String(USER_SERVICE_TIMEOUT_MS),
             REDIS_TIMEOUT_MS: "1000",
             RATE_LIMIT_MAX: "100000",
+            ...extraEnv,
         },
     });
     gateway.stdout.on("data", (data) => (output += data));

@@ -12,6 +12,9 @@ async function startServer() {
     if (config.userServiceAuth === "shared-secret" && !config.internalServiceToken) {
         throw new Error("INTERNAL_SERVICE_TOKEN is required");
     }
+    if (!Number.isInteger(config.trustProxyHops) || config.trustProxyHops < 0) {
+        throw new Error("TRUST_PROXY_HOPS must be a whole number, 0 or higher");
+    }
     if (config.nodeEnv === "production" && config.clientOrigin === "*") {
         throw new Error("Set CLIENT_ORIGIN in production");
     }

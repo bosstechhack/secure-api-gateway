@@ -108,6 +108,46 @@ describe("Rate limit counter", () => {
     });
 });
 
+describe("Rate limit behind a proxy", () => {
+    // Sends 4 requests with a limit of 2, each claiming to come from a different client.
+    async function statusesFor(env, forwardedFor) {
+        const limited = await startStack({ RATE_LIMIT_MAX: "2", ...env });
+        const redis = createClient({ url: REDIS_URL.href });
+        await redis.connect();
+        try {
+            const headers = [1, 2, 3, 4].map(forwardedFor);
+            const ips = ["127.0.0.1", ...headers.flatMap((header) => header.split(", "))];
+            await redis.del(ips.map((ip) => `rate_limit:${ip}`));
+            const statuses = [];
+            for (const header of headers) {
+                statuses.push((await request(limited.url).get("/nope").set("X-Forwarded-For", header)).status);
+            }
+            await redis.del(ips.map((ip) => `rate_limit:${ip}`));
+            return statuses;
+        } finally {
+            await redis.close();
+            await limited.stop();
+        }
+    }
+
+    test("a made-up X-Forwarded-For does not get around the limit by default", async () => {
+        expect(await statusesFor({}, (n) => `203.0.113.${n}`)).toEqual([404, 404, 429, 429]);
+    });
+
+    test("with one trusted proxy, each real client has its own limit", async () => {
+        expect(await statusesFor({ TRUST_PROXY_HOPS: "1" }, (n) => `203.0.113.${n}`)).toEqual([404, 404, 404, 404]);
+    });
+
+    test("with one trusted proxy, only the address added by that proxy counts", async () => {
+        const statuses = await statusesFor({ TRUST_PROXY_HOPS: "1" }, (n) => `203.0.113.${n}, 198.51.100.7`);
+        expect(statuses).toEqual([404, 404, 429, 429]);
+    });
+
+    test("the gateway refuses to start with an invalid TRUST_PROXY_HOPS", async () => {
+        await expect(startStack({ TRUST_PROXY_HOPS: "yes" })).rejects.toThrow("TRUST_PROXY_HOPS must be");
+    });
+});
+
 describe("Request IDs", () => {
     test("login, register, refresh and proxied calls all pass the ID to the User Service", async () => {
         const responses = [
