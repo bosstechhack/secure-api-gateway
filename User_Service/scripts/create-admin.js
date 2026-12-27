@@ -1,5 +1,6 @@
 const bcrypt = require("bcrypt");
 const pool = require("../src/config/db");
+const { normalizeEmail } = require("../src/utils/email");
 
 async function main() {
     const { ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
@@ -10,14 +11,15 @@ async function main() {
         throw new Error("Set ADMIN_NAME, ADMIN_EMAIL and an ADMIN_PASSWORD of 12 to 72 UTF-8 bytes");
     }
 
+    const email = normalizeEmail(ADMIN_EMAIL);
     const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, 12);
     await pool.query(
         `INSERT INTO users (name, email, password_hash, role)
          VALUES ($1, $2, $3, 'ADMIN')
          ON CONFLICT (email) DO UPDATE SET role = 'ADMIN', updated_at = CURRENT_TIMESTAMP`,
-        [ADMIN_NAME.trim(), ADMIN_EMAIL.trim().toLowerCase(), passwordHash]
+        [ADMIN_NAME.trim(), email, passwordHash]
     );
-    console.log(`Admin role ensured for ${ADMIN_EMAIL}`);
+    console.log(`Admin role ensured for ${email}`);
 }
 
 main()
