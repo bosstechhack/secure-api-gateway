@@ -94,6 +94,42 @@ describe("User Service failures", () => {
     });
 });
 
+describe("Wrong shared secret between the services", () => {
+    test("login does not blame the user's password", async () => {
+        stack.userService.mode = "wrong-secret";
+
+        const res = await api.post("/api/v1/auth/login").send(CREDENTIALS);
+
+        expectErrorShape(res, 502);
+        expect(stack.findErrorLog(res.body.requestId).cause).toContain("INTERNAL_SERVICE_TOKEN");
+    });
+});
+
+describe("Readiness", () => {
+    test("asks the User Service through the route that checks the shared secret", async () => {
+        await api.get("/health/ready").expect(200, { status: "ready" });
+        expect(stack.userService.requests.at(-1).url).toBe("/internal/health/ready");
+    });
+
+    test.each([
+        ["the shared secret is wrong", "wrong-secret", "INTERNAL_SERVICE_TOKEN"],
+        ["the User Service never answers", "freeze", "TimeoutError"],
+        ["the User Service crashes", "drop", "terminated"],
+    ])("returns 503 and logs why when %s", async (_name, mode, reason) => {
+        stack.userService.mode = mode;
+
+        const res = await api.get("/health/ready").timeout(3000);
+
+        expectErrorShape(res, 503);
+        expect(stack.findErrorLog(res.body.requestId).cause).toContain(reason);
+    });
+
+    test("returns 503 when Redis is down", async () => {
+        stack.redis.setState("down");
+        expectErrorShape(await api.get("/health/ready").timeout(3000), 503);
+    });
+});
+
 describe("Redis failures", () => {
     test.each([
         ["is down", "down"],

@@ -153,6 +153,7 @@ paths:
   /health/ready:
     get:
       tags: [Health]
-      summary: Can the gateway reach Redis and the User Service?
+      summary: Can the gateway reach Redis and the User Service, and do they share the same secret?
       responses:
         "200": { description: ready }
+        "503": { description: Not ready. The reason is in the gateway log }

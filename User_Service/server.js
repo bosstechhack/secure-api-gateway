@@ -13,7 +13,7 @@ app.use("/users", requireInternalToken, userRoutes);
 app.use("/internal/users", requireInternalToken, internalUserRoutes);
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
-app.get("/health/ready", async (req, res) => {
+async function readiness(req, res) {
     try {
         const result = await pool.query("SELECT to_regclass('public.users') AS users");
         if (!result.rows[0].users) return res.status(503).json({ status: "schema_not_ready" });
@@ -21,7 +21,10 @@ app.get("/health/ready", async (req, res) => {
     } catch (error) {
         res.status(503).json({ status: "not_ready" });
     }
-});
+}
+app.get("/health/ready", readiness);
+// The same check behind the shared secret, so the gateway also finds out if its secret is wrong.
+app.get("/internal/health/ready", requireInternalToken, readiness);
 
 app.use((error, req, res, next) => {
     const statusCode = Number(error.statusCode) || 500;

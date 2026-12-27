@@ -62,6 +62,11 @@ async function request(path, { method = "GET", body, headers = {}, requestId } =
         headers: requestHeaders,
         body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (responseBody.code === "INVALID_INTERNAL_TOKEN") {
+        throw new AppError("Service unavailable", 502, {
+            cause: new Error("The User Service rejected INTERNAL_SERVICE_TOKEN; it must be the same in both services"),
+        });
+    }
     if (!response.ok) {
         const error = new Error(responseBody.message || "User Service request failed");
         error.statusCode = response.status;

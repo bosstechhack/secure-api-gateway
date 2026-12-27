@@ -13,6 +13,7 @@ const requestId = require("./middlewares/requestId.middleware");
 const loggerMiddleware = require("./middlewares/logger.middleware");
 const errorMiddleware = require("./middlewares/error.middleware");
 const authRoutes = require("./routes/auth.routes");
+const AppError = require("./utils/AppError");
 const withTimeout = require("./utils/withTimeout");
 const userService = require("./services/user-service.client");
 
@@ -36,10 +37,10 @@ app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res, next) => {
     try {
         await withTimeout(redisClient.ping(), config.redisTimeoutMs, "Redis");
-        await userService.request("health/ready", { requestId: req.requestId });
+        await userService.request("internal/health/ready", { requestId: req.requestId });
         res.status(200).json({ status: "ready" });
     } catch (error) {
-        next(error);
+        next(new AppError("Not ready", 503, { cause: error }));
     }
 });
 

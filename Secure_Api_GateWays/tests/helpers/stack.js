@@ -26,6 +26,7 @@ async function freePort() {
 
 // mode: "ok" | "freeze" (never answers) | "stall" (stops halfway) | "drop" (dies halfway)
 //     | "garbage" (answers with text that is not JSON)
+//     | "wrong-secret" (rejects INTERNAL_SERVICE_TOKEN, like internalAuth.middleware.js)
 async function startFakeUserService() {
     const service = { mode: "ok", requests: [] };
     const user = { id: randomUUID(), name: "Test", email: "test@example.com", role: "USER", is_active: true };
@@ -41,6 +42,10 @@ async function startFakeUserService() {
             res.write('{"success":true,');
             if (service.mode === "drop") setTimeout(() => res.destroy(), 50);
             return;
+        }
+        if (service.mode === "wrong-secret") {
+            res.statusCode = 401;
+            return res.end('{"success":false,"message":"Unauthorized","code":"INVALID_INTERNAL_TOKEN"}');
         }
         if (service.mode === "garbage") return res.end("<html>oops</html>");
         res.end(JSON.stringify({ success: true, data: user }));
