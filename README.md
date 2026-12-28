@@ -185,10 +185,17 @@ Run the same `curl` again. To go back to the mock model, remove the two lines an
 
 **If the model fails, a second one answers.** The gateway tries the backup model when the first one cannot be reached, answers with an error, or sends nothing for 20 seconds. The `X-AI-Model` response header shows who answered. To see it, break the address of the first model for one start and run the `curl` again with `-i`:
 ```bash
-AI_SERVICE_URL=http://nowhere:1/v1 docker compose up -d gateway   # X-AI-Model: mock-backup
+AI_SERVICE_URL=http://mock-llm:9999/v1 docker compose up -d gateway   # X-AI-Model: mock-backup
 docker compose up -d gateway                                      # back to normal
 ```
 Once the first words have reached the user, the gateway does not switch, because the user would get two answers mixed together. It cuts the connection instead.
+
+**Use a real model as the backup.** By default the backup is the mock model, which only repeats your question. Set these in `.env` to change it, then run `docker compose up -d --wait gateway`:
+
+| Backup | Settings | Good to know |
+|---|---|---|
+| A second Ollama model | `AI_BACKUP_SERVICE_URL=http://ollama:11434/v1`<br>`AI_BACKUP_MODEL=qwen2.5:0.5b` | Download it once: `docker compose exec ollama ollama pull qwen2.5:0.5b` (about 400 MB). It helps when one model fails, but not when Ollama itself is down. |
+| A hosted model, such as Gemini | `AI_BACKUP_SERVICE_URL=https://generativelanguage.googleapis.com/v1beta/openai`<br>`AI_BACKUP_MODEL=<model name>`<br>`AI_BACKUP_API_KEY=<your key>` | It also helps when Ollama is down. Chats leave your computer, and Google may use free-tier chats to improve its products. Not tested in this project yet. |
 
 **Each user has a daily token limit** (20,000 by default). Before each chat the gateway reserves the highest possible cost in Redis: the question plus the longest allowed answer. Afterwards it replaces that with the number the model reports. When too little is left, the answer is a 429 until 00:00 UTC. Change it with `AI_DAILY_TOKEN_LIMIT` and `AI_MAX_ANSWER_TOKENS` in `.env`.
 
@@ -316,6 +323,7 @@ secure-api-gateway/
 ├── deploy/Caddyfile            # HTTPS reverse proxy
 ├── scripts/smoke-test.sh       # end-to-end checks
 ├── scripts/load-test.sh        # throughput and latency test
+├── scripts/demo-*.sh           # show the token limit and the backup model
 ├── docs/DEPLOY.md              # public link or server, step by step
 ├── docs/DEMO.md                # 3-minute demo script
 └── docker-compose.yml, docker-compose.prod.yml, .env.example
