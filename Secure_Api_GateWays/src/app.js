@@ -8,7 +8,7 @@ const cors = require("cors");
 const redisClient = require("./config/redis");
 const config = require("./config/env");
 const rateLimiter = require("./middlewares/rateLimit.middleware");
-const registerProxy = require("./proxy/proxy.middleware");
+const registerRoutes = require("./proxy/proxy.middleware");
 const requestId = require("./middlewares/requestId.middleware");
 const loggerMiddleware = require("./middlewares/logger.middleware");
 const errorMiddleware = require("./middlewares/error.middleware");
@@ -45,7 +45,7 @@ app.get("/health/ready", async (req, res, next) => {
 
 app.use(rateLimiter);
 app.use("/api/v1/auth", express.json({ limit: "32kb" }), authRoutes);
-registerProxy(app);
+registerRoutes(app);
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found", requestId: req.requestId }));
 app.use(errorMiddleware);

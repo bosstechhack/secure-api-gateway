@@ -174,12 +174,22 @@ curl -N localhost:5000/api/ai/chat -H "Authorization: Bearer <accessToken>" -H '
 AI_SERVICE_URL=http://ollama:11434/v1
 AI_MODEL=llama3.2:1b
 ```
-Then start Ollama and download the model once (about 1.3 GB):
+Then start Ollama, download the model once (about 1.3 GB), and load it into memory:
 ```bash
 docker compose --profile ollama up -d --build
 docker compose exec ollama ollama pull llama3.2:1b
+docker compose exec ollama ollama run llama3.2:1b "Say hello"
 ```
+Repeat the last command after every restart of Ollama. Loading can take longer than the 20 seconds the gateway waits, and then the backup model answers instead.
+
 Run the same `curl` again. To go back to the mock model, remove the two lines and run `docker compose up -d`.
+
+**If the model fails, a second one answers.** The gateway tries the backup model when the first one cannot be reached, answers with an error, or sends nothing for 20 seconds. The `X-AI-Model` response header shows who answered. To see it, break the address of the first model for one start and run the `curl` again with `-i`:
+```bash
+AI_SERVICE_URL=http://nowhere:1/v1 docker compose up -d gateway   # X-AI-Model: mock-backup
+docker compose up -d gateway                                      # back to normal
+```
+Once the first words have reached the user, the gateway does not switch, because the user would get two answers mixed together. It cuts the connection instead.
 
 To stop: `docker compose down` (add `-v` to also delete the data).
 
@@ -268,7 +278,7 @@ secure-api-gateway/
 │   │   ├── config/             # environment and Redis setup
 │   │   ├── routes/             # URL → handler mapping
 │   │   ├── controllers/        # request in, response out
-│   │   ├── services/           # auth logic, Redis sessions, cache, User Service client
+│   │   ├── services/           # auth logic, Redis sessions, cache, User Service and LLM clients
 │   │   ├── middlewares/        # JWT, roles, rate limit, request id, logging, errors
 │   │   ├── validations/        # input rules
 │   │   ├── proxy/              # reverse proxy and route config

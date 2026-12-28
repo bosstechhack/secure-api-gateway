@@ -17,6 +17,12 @@ module.exports = {
     aiServiceUrl: (process.env.AI_SERVICE_URL || "").replace(/\/+$/, ""),
     aiModel: process.env.AI_MODEL || "mock",
     aiApiKey: process.env.AI_API_KEY, // only hosted services need one
+    // Second model, used when the first one fails. An empty address means there is no backup.
+    aiBackupServiceUrl: (process.env.AI_BACKUP_SERVICE_URL || "").replace(/\/+$/, ""),
+    aiBackupModel: process.env.AI_BACKUP_MODEL || "mock-backup",
+    aiBackupApiKey: process.env.AI_BACKUP_API_KEY,
+    // Longest wait for the first piece of an answer, and then for each next piece.
+    aiFirstPieceTimeoutMs: Number(process.env.AI_FIRST_PIECE_TIMEOUT_MS) || 20000,
     aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 60000,
     redisTimeoutMs: Number(process.env.REDIS_TIMEOUT_MS) || 3000,
     clientOrigin: process.env.CLIENT_ORIGIN || "*",

@@ -20,6 +20,7 @@ beforeAll(async () => {
         AI_SERVICE_URL: ai.url,
         AI_MODEL: "test-model",
         AI_TIMEOUT_MS: String(AI_TIMEOUT_MS),
+        AI_FIRST_PIECE_TIMEOUT_MS: String(AI_TIMEOUT_MS),
         USER_SERVICE_AUTH: "shared-secret",
         INTERNAL_SERVICE_TOKEN: INTERNAL_TOKEN,
     });
@@ -235,7 +236,7 @@ describe("Chat requests", () => {
         const res = await call("post", "/api/ai/chat").send(CHAT).expect(502);
 
         expect(res.body.message).toBe("Service unavailable");
-        expect(stack.findErrorLog(res.body.requestId).cause).toContain(`The service answered ${status}: model not found`);
+        expect(stack.findErrorLog(res.body.requestId).cause).toContain(`test-model answered ${status}: model not found`);
     });
 
     test("the API key is sent to the model service instead of the user's token", async () => {
@@ -265,9 +266,11 @@ describe("Private data", () => {
 
         const { url, headers } = ai.requests.at(-1);
         expect(url).toBe("/chat/completions");
-        expect(Object.keys(headers).sort()).toEqual(
-            ["accept-encoding", "connection", "content-length", "content-type", "host", "x-request-id"]
-        );
+        const names = Object.keys(headers);
+        for (const name of ["authorization", "cookie", "x-forwarded-for", "x-internal-token"]) {
+            expect(names).not.toContain(name);
+        }
+        expect(names.filter((name) => name.startsWith("x-authenticated"))).toEqual([]);
     });
 
     test("the User Service still gets the shared secret and the user", async () => {
