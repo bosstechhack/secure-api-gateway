@@ -13,6 +13,7 @@ const requestId = require("./middlewares/requestId.middleware");
 const loggerMiddleware = require("./middlewares/logger.middleware");
 const errorMiddleware = require("./middlewares/error.middleware");
 const authRoutes = require("./routes/auth.routes");
+const withTimeout = require("./utils/withTimeout");
 const userService = require("./services/user-service.client");
 
 const app = express();
@@ -26,16 +27,16 @@ app.use("/docs", swaggerUi.serve, swaggerUi.setup(apiSpec));
 
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins.includes("*") ? "*" : allowedOrigins }));
-app.use(express.json({ limit: "32kb" }));
 app.use(requestId);
 app.use(loggerMiddleware);
+app.use(express.json({ limit: "32kb" }));
 app.use("/demo", express.static(path.join(__dirname, "../public"), { index: "demo.html" }));
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
 app.get("/health/ready", async (req, res, next) => {
     try {
-        await redisClient.ping();
-        await userService.request("health/ready");
+        await withTimeout(redisClient.ping(), config.redisTimeoutMs, "Redis");
+        await userService.request("health/ready", { requestId: req.requestId });
         res.status(200).json({ status: "ready" });
     } catch (error) {
         next(error);
@@ -46,7 +47,7 @@ app.use(rateLimiter);
 app.use("/api/v1/auth", authRoutes);
 registerProxy(app);
 
-app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
+app.use((req, res) => res.status(404).json({ success: false, message: "Route not found", requestId: req.requestId }));
 app.use(errorMiddleware);
 
 module.exports = app;

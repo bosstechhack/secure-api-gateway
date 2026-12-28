@@ -8,11 +8,12 @@ const {
     verifyRefreshToken,
 } = require("../utils/jwt");
 
-async function registerUser({ name, email, password }) {
+async function registerUser({ name, email, password, requestId }) {
     try {
         return await userService.request("internal/users/register", {
             method: "POST",
             body: { name, email, password },
+            requestId,
         });
     } catch (error) {
         if (error.statusCode === 409) throw new AppError(error.message, 409);
@@ -20,12 +21,13 @@ async function registerUser({ name, email, password }) {
     }
 }
 
-async function loginUser({ email, password }) {
+async function loginUser({ email, password, requestId }) {
     let user;
     try {
         user = await userService.request("internal/users/authenticate", {
             method: "POST",
             body: { email, password },
+            requestId,
         });
     } catch (error) {
         if (error.statusCode === 401) throw new AppError("Invalid email or password", 401);
@@ -44,7 +46,7 @@ async function loginUser({ email, password }) {
     };
 }
 
-async function refreshToken(refreshTokenValue) {
+async function refreshToken(refreshTokenValue, requestId) {
     let decoded;
     try {
         decoded = verifyRefreshToken(refreshTokenValue);
@@ -61,7 +63,7 @@ async function refreshToken(refreshTokenValue) {
 
     let user;
     try {
-        user = await userService.request(`internal/users/${encodeURIComponent(decoded.id)}`);
+        user = await userService.request(`internal/users/${encodeURIComponent(decoded.id)}`, { requestId });
     } catch (error) {
         if (error.statusCode === 404) throw new AppError("User not found", 404);
         throw error;
@@ -70,7 +72,10 @@ async function refreshToken(refreshTokenValue) {
 
     const accessToken = generateAccessToken(user, decoded.sid);
     const newRefreshToken = generateRefreshToken(user, decoded.sid);
-    await tokenService.storeSession(user.id, decoded.sid, newRefreshToken);
+    // The checks above only reject bad requests early; this atomic step is what makes the token single-use.
+    if (!(await tokenService.rotateRefreshToken(user.id, decoded.sid, refreshTokenValue, newRefreshToken))) {
+        throw new AppError("Invalid refresh token", 401);
+    }
     return { accessToken, refreshToken: newRefreshToken };
 }
 

@@ -13,6 +13,7 @@ module.exports = {
     userServiceAuth: process.env.USER_SERVICE_AUTH || "none",
     internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN,
     userServiceTimeoutMs: Number(process.env.USER_SERVICE_TIMEOUT_MS) || 5000,
+    redisTimeoutMs: Number(process.env.REDIS_TIMEOUT_MS) || 3000,
     clientOrigin: process.env.CLIENT_ORIGIN || "*",
     trustProxyHops: Number(process.env.TRUST_PROXY_HOPS) || 1,
 };

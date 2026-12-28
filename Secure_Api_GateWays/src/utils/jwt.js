@@ -1,3 +1,4 @@
+const { randomUUID } = require("node:crypto");
 const jwt = require("jsonwebtoken");
 const config = require("../config/env");
 
@@ -24,6 +25,9 @@ function generateRefreshToken(user, sessionId) {
         },
         config.jwtRefreshSecret,
         {
+            // Without a unique ID, two tokens issued in the same second are identical,
+            // so the "new" token would equal the old one and stay reusable.
+            jwtid: randomUUID(),
             expiresIn: config.refreshTokenExpiresIn,
         }
     );

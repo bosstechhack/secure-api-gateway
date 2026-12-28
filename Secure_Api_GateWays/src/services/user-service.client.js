@@ -20,8 +20,9 @@ async function getIdToken() {
     return cachedIdToken;
 }
 
-async function request(path, { method = "GET", body, headers = {} } = {}) {
+async function request(path, { method = "GET", body, headers = {}, requestId } = {}) {
     const requestHeaders = { ...headers };
+    if (requestId) requestHeaders["X-Request-ID"] = requestId;
     if (body !== undefined) requestHeaders["Content-Type"] = "application/json";
     const idToken = await getIdToken();
     if (idToken) requestHeaders["X-Serverless-Authorization"] = `Bearer ${idToken}`;
