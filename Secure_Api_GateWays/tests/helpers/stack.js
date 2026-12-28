@@ -158,6 +158,14 @@ async function startStack(extraEnv = {}) {
         redis.stop();
     }
 
+    function findLog(level, requestId) {
+        return output
+            .split("\n")
+            .filter((line) => line.startsWith("{"))
+            .map((line) => JSON.parse(line))
+            .find((entry) => entry.level === level && entry.requestId === requestId);
+    }
+
     try {
         await waitUntil(() => output.includes("listening on port"), "the gateway to start (is Redis running?)");
     } catch (error) {
@@ -172,13 +180,8 @@ async function startStack(extraEnv = {}) {
         waitUntil,
         stop,
         gatewayIsRunning: () => gateway.exitCode === null,
-        // The gateway's JSON log line for a request that failed with a 5xx.
-        findErrorLog: (requestId) =>
-            output
-                .split("\n")
-                .filter((line) => line.startsWith("{"))
-                .map((line) => JSON.parse(line))
-                .find((entry) => entry.level === "error" && entry.requestId === requestId),
+        findErrorLog: (requestId) => findLog("error", requestId), // a request that failed with a 5xx
+        findWarning: (requestId) => findLog("warn", requestId),
     };
 }
 

@@ -168,13 +168,15 @@ paths:
       responses:
         "200":
           description: "Lines of `data: {...}` in the OpenAI chat format, ending with `data: [DONE]`"
+          headers:
+            X-AI-Model: { description: The model that answered, schema: { type: string } }
           content:
             text/event-stream: { schema: { type: string } }
         "400": { description: Invalid messages }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "413": { description: Body is larger than 256 KB }
-        "502": { description: The LLM service cannot be reached or answered with an error }
-        "504": { description: The LLM service was silent for too long }
+        "502": { description: No model could be reached, or they answered with an error }
+        "504": { description: The last model tried was silent for too long }
   /health/live:
     get:
       tags: [Health]
