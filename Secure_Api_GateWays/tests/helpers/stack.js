@@ -25,6 +25,8 @@ async function freePort() {
 }
 
 // mode: "ok" | "freeze" (never answers) | "stall" (stops halfway) | "drop" (dies halfway)
+//     | "garbage" (answers with text that is not JSON)
+//     | "wrong-secret" (rejects INTERNAL_SERVICE_TOKEN, like internalAuth.middleware.js)
 async function startFakeUserService() {
     const service = { mode: "ok", requests: [] };
     const user = { id: randomUUID(), name: "Test", email: "test@example.com", role: "USER", is_active: true };
@@ -41,6 +43,11 @@ async function startFakeUserService() {
             if (service.mode === "drop") setTimeout(() => res.destroy(), 50);
             return;
         }
+        if (service.mode === "wrong-secret") {
+            res.statusCode = 401;
+            return res.end('{"success":false,"message":"Unauthorized","code":"INVALID_INTERNAL_TOKEN"}');
+        }
+        if (service.mode === "garbage") return res.end("<html>oops</html>");
         res.end(JSON.stringify({ success: true, data: user }));
     });
 
@@ -86,7 +93,7 @@ async function startRedisRelay() {
     return relay;
 }
 
-async function startStack() {
+async function startStack(extraEnv = {}) {
     const userService = await startFakeUserService();
     const redis = await startRedisRelay();
     const port = await freePort();
@@ -106,6 +113,7 @@ async function startStack() {
             USER_SERVICE_TIMEOUT_MS: String(USER_SERVICE_TIMEOUT_MS),
             REDIS_TIMEOUT_MS: "1000",
             RATE_LIMIT_MAX: "100000",
+            ...extraEnv,
         },
     });
     gateway.stdout.on("data", (data) => (output += data));
@@ -154,4 +162,4 @@ async function startStack() {
     };
 }
 
-module.exports = { startStack, REDIS_URL };
+module.exports = { startStack, freePort, REDIS_URL };

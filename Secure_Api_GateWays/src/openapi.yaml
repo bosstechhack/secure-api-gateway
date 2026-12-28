@@ -21,6 +21,10 @@ components:
       description: Your role is not allowed to do this
     TooManyRequests:
       description: Rate limit exceeded
+    BadGateway:
+      description: The User Service cannot be reached
+    GatewayTimeout:
+      description: The User Service took too long to answer
   schemas:
     Credentials:
       type: object
@@ -50,6 +54,8 @@ paths:
         "201": { description: Account created }
         "400": { description: Invalid input }
         "409": { description: Email already registered }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "504": { $ref: "#/components/responses/GatewayTimeout" }
   /api/v1/auth/login:
     post:
       tags: [Auth]
@@ -62,6 +68,8 @@ paths:
       responses:
         "200": { description: Returns accessToken and refreshToken }
         "401": { description: Wrong email or password }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "504": { $ref: "#/components/responses/GatewayTimeout" }
   /api/v1/auth/refresh:
     post:
       tags: [Auth]
@@ -78,6 +86,8 @@ paths:
       responses:
         "200": { description: New accessToken and refreshToken }
         "401": { description: Invalid or already used refresh token }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "504": { $ref: "#/components/responses/GatewayTimeout" }
   /api/v1/auth/logout:
     post:
       tags: [Auth]
@@ -143,6 +153,7 @@ paths:
   /health/ready:
     get:
       tags: [Health]
-      summary: Can the gateway reach Redis and the User Service?
+      summary: Can the gateway reach Redis and the User Service, and do they share the same secret?
       responses:
         "200": { description: ready }
+        "503": { description: Not ready. The reason is in the gateway log }

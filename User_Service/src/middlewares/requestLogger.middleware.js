@@ -12,7 +12,7 @@ function requestLogger(req, res, next) {
     req.requestId = req.get("x-request-id") || randomUUID();
 
     res.on("finish", () => {
-        if (req.originalUrl.startsWith("/health/")) return; // container healthchecks run every few seconds
+        if (/^(\/internal)?\/health\//.test(req.originalUrl)) return; // container healthchecks run every few seconds
         log("info", {
             requestId: req.requestId,
             method: req.method,

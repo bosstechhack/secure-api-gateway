@@ -1,6 +1,6 @@
 const request = require("supertest");
 const { createClient } = require("redis");
-const { startStack, REDIS_URL } = require("./helpers/stack");
+const { startStack, freePort, REDIS_URL } = require("./helpers/stack");
 
 jest.setTimeout(20000);
 
@@ -54,14 +54,35 @@ describe("User Service failures", () => {
         expect(stack.findErrorLog(res.body.requestId)).toBeDefined();
     });
 
-    test("login fails instead of hanging, and the real reason is logged", async () => {
-        stack.userService.mode = "freeze";
+    describe.each([
+        ["never answers", "freeze", 504, "TimeoutError"],
+        ["stops halfway through its answer", "stall", 504, "TimeoutError"],
+        ["dies halfway through its answer", "drop", 502, "terminated"],
+        ["answers with something that is not JSON", "garbage", 502, "SyntaxError"],
+    ])("when the service %s", (_name, mode, status, reason) => {
+        test.each(["login", "register", "refresh"])("%s returns a clear error and logs the reason", async (action) => {
+            const { refreshToken } = await login();
+            stack.userService.mode = mode;
 
-        const res = await api.post("/api/v1/auth/login").send(CREDENTIALS).timeout(3000);
+            const res = await api
+                .post(`/api/v1/auth/${action}`)
+                .send({ name: "Test", ...CREDENTIALS, refreshToken })
+                .timeout(3000);
 
-        expectErrorShape(res, 500);
-        expect(res.body.message).toBe("Internal Server Error");
-        expect(stack.findErrorLog(res.body.requestId).error).toContain("TimeoutError");
+            expectErrorShape(res, status);
+            expect(stack.findErrorLog(res.body.requestId).cause).toContain(reason);
+        });
+    });
+
+    test("login returns 502 when nothing is listening at the service address", async () => {
+        const alone = await startStack({ USER_SERVICE_URL: `http://127.0.0.1:${await freePort()}` });
+        try {
+            const res = await request(alone.url).post("/api/v1/auth/login").send(CREDENTIALS);
+            expectErrorShape(res, 502);
+            expect(alone.findErrorLog(res.body.requestId).cause).toContain("ECONNREFUSED");
+        } finally {
+            await alone.stop();
+        }
     });
 
     test("the gateway recovers once the service answers again", async () => {
@@ -70,6 +91,42 @@ describe("User Service failures", () => {
         await getProfile(accessToken).expect(504);
         stack.userService.mode = "ok";
         await getProfile(accessToken).expect(200);
+    });
+});
+
+describe("Wrong shared secret between the services", () => {
+    test("login does not blame the user's password", async () => {
+        stack.userService.mode = "wrong-secret";
+
+        const res = await api.post("/api/v1/auth/login").send(CREDENTIALS);
+
+        expectErrorShape(res, 502);
+        expect(stack.findErrorLog(res.body.requestId).cause).toContain("INTERNAL_SERVICE_TOKEN");
+    });
+});
+
+describe("Readiness", () => {
+    test("asks the User Service through the route that checks the shared secret", async () => {
+        await api.get("/health/ready").expect(200, { status: "ready" });
+        expect(stack.userService.requests.at(-1).url).toBe("/internal/health/ready");
+    });
+
+    test.each([
+        ["the shared secret is wrong", "wrong-secret", "INTERNAL_SERVICE_TOKEN"],
+        ["the User Service never answers", "freeze", "TimeoutError"],
+        ["the User Service crashes", "drop", "terminated"],
+    ])("returns 503 and logs why when %s", async (_name, mode, reason) => {
+        stack.userService.mode = mode;
+
+        const res = await api.get("/health/ready").timeout(3000);
+
+        expectErrorShape(res, 503);
+        expect(stack.findErrorLog(res.body.requestId).cause).toContain(reason);
+    });
+
+    test("returns 503 when Redis is down", async () => {
+        stack.redis.setState("down");
+        expectErrorShape(await api.get("/health/ready").timeout(3000), 503);
     });
 });
 
@@ -105,6 +162,46 @@ describe("Rate limit counter", () => {
         } finally {
             await redis.close();
         }
+    });
+});
+
+describe("Rate limit behind a proxy", () => {
+    // Sends 4 requests with a limit of 2, each claiming to come from a different client.
+    async function statusesFor(env, forwardedFor) {
+        const limited = await startStack({ RATE_LIMIT_MAX: "2", ...env });
+        const redis = createClient({ url: REDIS_URL.href });
+        await redis.connect();
+        try {
+            const headers = [1, 2, 3, 4].map(forwardedFor);
+            const ips = ["127.0.0.1", ...headers.flatMap((header) => header.split(", "))];
+            await redis.del(ips.map((ip) => `rate_limit:${ip}`));
+            const statuses = [];
+            for (const header of headers) {
+                statuses.push((await request(limited.url).get("/nope").set("X-Forwarded-For", header)).status);
+            }
+            await redis.del(ips.map((ip) => `rate_limit:${ip}`));
+            return statuses;
+        } finally {
+            await redis.close();
+            await limited.stop();
+        }
+    }
+
+    test("a made-up X-Forwarded-For does not get around the limit by default", async () => {
+        expect(await statusesFor({}, (n) => `203.0.113.${n}`)).toEqual([404, 404, 429, 429]);
+    });
+
+    test("with one trusted proxy, each real client has its own limit", async () => {
+        expect(await statusesFor({ TRUST_PROXY_HOPS: "1" }, (n) => `203.0.113.${n}`)).toEqual([404, 404, 404, 404]);
+    });
+
+    test("with one trusted proxy, only the address added by that proxy counts", async () => {
+        const statuses = await statusesFor({ TRUST_PROXY_HOPS: "1" }, (n) => `203.0.113.${n}, 198.51.100.7`);
+        expect(statuses).toEqual([404, 404, 429, 429]);
+    });
+
+    test("the gateway refuses to start with an invalid TRUST_PROXY_HOPS", async () => {
+        await expect(startStack({ TRUST_PROXY_HOPS: "yes" })).rejects.toThrow("TRUST_PROXY_HOPS must be");
     });
 });
 
@@ -187,7 +284,7 @@ describe("Refresh tokens", () => {
     test("a failed refresh does not burn the token", async () => {
         const { refreshToken } = await login();
         stack.userService.mode = "freeze";
-        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(500);
+        await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(504);
         stack.userService.mode = "ok";
         await api.post("/api/v1/auth/refresh").send({ refreshToken }).expect(200);
     });

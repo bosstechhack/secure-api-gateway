@@ -209,6 +209,8 @@ npm test
 docker stop test-redis
 ```
 
+**User Service tests** need nothing running: `cd User_Service && npm ci && npm test`.
+
 ## Load test
 
 `scripts/load-test.sh` uses [autocannon](https://github.com/mcollina/autocannon) to measure throughput and latency through the gateway. Start the stack with a high rate limit first, otherwise you only measure 429 answers:

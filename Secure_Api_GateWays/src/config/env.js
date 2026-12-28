@@ -15,5 +15,7 @@ module.exports = {
     userServiceTimeoutMs: Number(process.env.USER_SERVICE_TIMEOUT_MS) || 5000,
     redisTimeoutMs: Number(process.env.REDIS_TIMEOUT_MS) || 3000,
     clientOrigin: process.env.CLIENT_ORIGIN || "*",
-    trustProxyHops: Number(process.env.TRUST_PROXY_HOPS) || 1,
+    // How many proxies (such as Caddy) sit in front of the gateway. With 0, X-Forwarded-For is
+    // ignored; otherwise any client could invent a new IP per request and dodge the rate limit.
+    trustProxyHops: Number(process.env.TRUST_PROXY_HOPS || 0),
 };
