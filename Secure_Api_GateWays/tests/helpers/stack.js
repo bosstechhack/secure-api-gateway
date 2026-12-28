@@ -28,8 +28,8 @@ async function freePort() {
 //     | "garbage" (answers with text that is not JSON)
 //     | "wrong-secret" (rejects INTERNAL_SERVICE_TOKEN, like internalAuth.middleware.js)
 async function startFakeUserService() {
-    const service = { mode: "ok", requests: [] };
     const user = { id: randomUUID(), name: "Test", email: "test@example.com", role: "USER", is_active: true };
+    const service = { mode: "ok", requests: [], user };
 
     const server = http.createServer(async (req, res) => {
         let body = "";
@@ -57,6 +57,26 @@ async function startFakeUserService() {
         server.close();
     };
     return service;
+}
+
+// Each test sets ai.answer to decide how the service replies.
+async function startFakeAiService() {
+    const ai = { requests: [], answer: null };
+
+    const server = http.createServer(async (req, res) => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        ai.requests.push({ method: req.method, url: req.url, headers: req.headers, body });
+        res.setHeader("Content-Type", "text/event-stream");
+        ai.answer(res);
+    });
+
+    ai.url = `http://127.0.0.1:${await listen(server)}`;
+    ai.stop = () => {
+        server.closeAllConnections();
+        server.close();
+    };
+    return ai;
 }
 
 // A small TCP relay in front of Redis. Breaking the relay looks like Redis breaking,
@@ -162,4 +182,4 @@ async function startStack(extraEnv = {}) {
     };
 }
 
-module.exports = { startStack, freePort, REDIS_URL };
+module.exports = { startStack, startFakeAiService, freePort, REDIS_URL };

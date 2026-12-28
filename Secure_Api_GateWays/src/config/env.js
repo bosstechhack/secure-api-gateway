@@ -13,6 +13,9 @@ module.exports = {
     userServiceAuth: process.env.USER_SERVICE_AUTH || "none",
     internalServiceToken: process.env.INTERNAL_SERVICE_TOKEN,
     userServiceTimeoutMs: Number(process.env.USER_SERVICE_TIMEOUT_MS) || 5000,
+    // Address of the LLM service. Empty means /api/ai/chat is switched off.
+    aiServiceUrl: (process.env.AI_SERVICE_URL || "").replace(/\/+$/, ""),
+    aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 60000,
     redisTimeoutMs: Number(process.env.REDIS_TIMEOUT_MS) || 3000,
     clientOrigin: process.env.CLIENT_ORIGIN || "*",
     // How many proxies (such as Caddy) sit in front of the gateway. With 0, X-Forwarded-For is

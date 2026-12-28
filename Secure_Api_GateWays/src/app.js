@@ -30,7 +30,6 @@ app.use(helmet());
 app.use(cors({ origin: allowedOrigins.includes("*") ? "*" : allowedOrigins }));
 app.use(requestId);
 app.use(loggerMiddleware);
-app.use(express.json({ limit: "32kb" }));
 app.use("/demo", express.static(path.join(__dirname, "../public"), { index: "demo.html" }));
 
 app.get("/health/live", (req, res) => res.status(200).json({ status: "ok" }));
@@ -45,7 +44,7 @@ app.get("/health/ready", async (req, res, next) => {
 });
 
 app.use(rateLimiter);
-app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/auth", express.json({ limit: "32kb" }), authRoutes);
 registerProxy(app);
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found", requestId: req.requestId }));

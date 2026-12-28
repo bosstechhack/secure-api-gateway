@@ -50,7 +50,7 @@ On a real server, Caddy sits in front of the gateway and adds HTTPS.
 
 ## Features
 
-- **Reverse proxy:** the gateway is the only public door. It checks the token, then forwards `/api/users/*` to the private User Service and adds the secret token.
+- **Reverse proxy:** the gateway is the only public door. It checks the token, then forwards the call to the private User Service and adds the secret token. `routes.config.js` lists every forwarded endpoint with its roles, cache time, timeout and body size. Anything not listed gets a 404.
 - **JWT tokens:** access token for 15 minutes, refresh token for 7 days.
 - **Refresh rotation:** each refresh gives a new pair. The old one stops working.
 - **Instant logout:** the session is deleted in Redis, so the token dies at once.
@@ -199,7 +199,7 @@ bash scripts/smoke-test.sh http://localhost:5000 http://localhost:5001
 ```
 (Needs `bash`, `curl` and `jq`. On Windows use Git Bash. If you see `$'\r': command not found`, run `sed -i 's/\r$//' scripts/smoke-test.sh` once.)
 
-**Failure tests** (Jest and Supertest) check how the gateway behaves when things break: Redis down, a frozen or crashing User Service, bad input, and many refreshes at once. They start their own gateway and a fake User Service, and only need a Redis on port 6379:
+**Failure tests** (Jest and Supertest) check how the gateway behaves when things break: Redis down, a frozen or crashing User Service, bad input, and many refreshes at once. **Route tests** check `routes.config.js`: roles, caching, body limits, and that AI answers are streamed piece by piece. Both start their own gateway and fake services, and only need a Redis on port 6379:
 
 ```bash
 docker run --rm -d --name test-redis -p 6379:6379 redis:7-alpine
@@ -291,7 +291,7 @@ secure-api-gateway/
 4. Database migrations instead of one `schema.sql`.
 5. Several gateway copies behind a load balancer. The gateway keeps no state in memory, so this works. Set `TRUST_PROXY_HOPS` to the number of proxies in front.
 
-Later: managed Redis and PostgreSQL, a sliding-window rate limit per user and route, one session per device, short-lived signed tokens or mutual TLS between services, a secrets manager, a circuit breaker with retries, tracing with OpenTelemetry, Terraform, and moving the `/me` cache rule and admin check from the proxy code into `routes.config.js`.
+Later: managed Redis and PostgreSQL, a sliding-window rate limit per user and route, one session per device, short-lived signed tokens or mutual TLS between services, a secrets manager, a circuit breaker with retries, tracing with OpenTelemetry, and Terraform.
 
 ## Author
 
