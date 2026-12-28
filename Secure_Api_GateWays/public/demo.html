@@ -29,7 +29,17 @@
   </section>
 
   <section>
-    <h2>3. Security checks</h2>
+    <h2>3. Chat with the AI</h2>
+    <textarea id="question" rows="2">I am asha@example.com, my number is 98765 43210. What is an API gateway? Answer in two sentences.</textarea>
+    <button id="ask">Ask</button>
+    <button id="stop">Stop</button>
+    <p class="hint">The answer arrives word by word. The model gets [EMAIL] and [PHONE] instead of the real values.</p>
+    <p>Answered by: <code id="model">-</code></p>
+    <pre id="answer"></pre>
+  </section>
+
+  <section>
+    <h2>4. Security checks</h2>
     <button id="noToken">Call without a token</button>
     <button id="fakeAdmin">Fake an ADMIN header</button>
     <button id="oldToken">Reuse the token after logout</button>

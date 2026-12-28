@@ -52,6 +52,53 @@ $("logout").onclick = async () => {
 
 $("profile").onclick = () => call("My profile", "GET", "/api/users/me");
 
+let currentChat = null; // lets the Stop button end the running chat
+
+$("ask").onclick = async () => {
+    currentChat?.abort();
+    const chat = new AbortController();
+    currentChat = chat;
+    $("answer").textContent = "";
+    $("model").textContent = "...";
+
+    try {
+        const res = await fetch("/api/ai/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+            body: JSON.stringify({ messages: [{ role: "user", content: $("question").value }] }),
+            signal: chat.signal,
+        });
+        $("model").textContent = res.headers.get("X-AI-Model") || "-";
+        if (!res.ok) {
+            $("answer").textContent = `${res.status}: ${(await res.json()).message}`;
+            return;
+        }
+        await showAnswer(res.body);
+    } catch (error) {
+        if (chat !== currentChat) return; // a newer question has taken over the box
+        $("answer").textContent += error.name === "AbortError" ? "\n(stopped)" : "\n(the answer was cut off)";
+    }
+};
+
+$("stop").onclick = () => currentChat?.abort();
+
+// The answer is a stream of lines like: data: {"choices":[{"delta":{"content":"Hello"}}]}
+async function showAnswer(stream) {
+    const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+    let unfinishedLine = "";
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        const lines = (unfinishedLine + value).split("\n");
+        unfinishedLine = lines.pop(); // the rest of this line comes with the next piece
+        for (const line of lines) {
+            if (!line.startsWith("data: {")) continue;
+            const { choices } = JSON.parse(line.slice("data: ".length));
+            $("answer").textContent += choices[0]?.delta.content || "";
+        }
+    }
+}
+
 $("noToken").onclick = () => call("No token", "GET", "/api/users/me", { token: null });
 
 $("fakeAdmin").onclick = () =>
