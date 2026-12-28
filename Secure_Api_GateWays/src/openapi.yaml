@@ -175,6 +175,7 @@ paths:
         "400": { description: Invalid messages }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "413": { description: Body is larger than 256 KB }
+        "429": { description: Too many requests or not enough AI tokens left today. Retry-After is set for the token limit }
         "502": { description: No model could be reached, or they answered with an error }
         "504": { description: The last model tried was silent for too long }
   /health/live:

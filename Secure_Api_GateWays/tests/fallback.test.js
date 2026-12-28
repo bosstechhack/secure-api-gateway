@@ -106,10 +106,13 @@ test("each model gets the same messages, but its own name and key", async () => 
     main.answer = fail;
     await (await chat()).text();
 
-    const seen = [main, backup].map(({ requests }) => [requests[0].headers.authorization, JSON.parse(requests[0].body)]);
+    const seen = [main, backup].map(({ requests }) => {
+        const { model, messages } = JSON.parse(requests[0].body);
+        return [requests[0].headers.authorization, model, messages];
+    });
     expect(seen).toEqual([
-        ["Bearer main-key", { model: "main", stream: true, ...CHAT }],
-        ["Bearer backup-key", { model: "backup", stream: true, ...CHAT }],
+        ["Bearer main-key", "main", CHAT.messages],
+        ["Bearer backup-key", "backup", CHAT.messages],
     ]);
 });
 

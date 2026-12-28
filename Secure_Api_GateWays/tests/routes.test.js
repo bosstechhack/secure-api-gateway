@@ -19,6 +19,7 @@ beforeAll(async () => {
     stack = await startStack({
         AI_SERVICE_URL: ai.url,
         AI_MODEL: "test-model",
+        AI_DAILY_TOKEN_LIMIT: "10000000",
         AI_TIMEOUT_MS: String(AI_TIMEOUT_MS),
         AI_FIRST_PIECE_TIMEOUT_MS: String(AI_TIMEOUT_MS),
         USER_SERVICE_AUTH: "shared-secret",
@@ -208,7 +209,13 @@ describe("Chat requests", () => {
             .send({ model: "expensive", n: 100, messages: [{ role: "user", content: "hi", extra: 1 }] })
             .expect(200);
 
-        expect(JSON.parse(ai.requests.at(-1).body)).toEqual({ model: "test-model", stream: true, ...CHAT });
+        expect(JSON.parse(ai.requests.at(-1).body)).toEqual({
+            model: "test-model",
+            stream: true,
+            stream_options: { include_usage: true },
+            max_tokens: 1000,
+            ...CHAT,
+        });
     });
 
     test.each([
