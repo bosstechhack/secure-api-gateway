@@ -144,6 +144,37 @@ paths:
       responses:
         "200": { description: List of users }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/ai/chat:
+    post:
+      tags: [AI]
+      summary: Chat with the LLM. The answer is streamed word by word
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { type: string, enum: [user, assistant] }
+                      content: { type: string, example: What is an API gateway? }
+      responses:
+        "200":
+          description: "Lines of `data: {...}` in the OpenAI chat format, ending with `data: [DONE]`"
+          content:
+            text/event-stream: { schema: { type: string } }
+        "400": { description: Invalid messages }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { description: Body is larger than 256 KB }
+        "502": { description: The LLM service cannot be reached or answered with an error }
+        "504": { description: The LLM service was silent for too long }
   /health/live:
     get:
       tags: [Health]

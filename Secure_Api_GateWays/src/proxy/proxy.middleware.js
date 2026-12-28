@@ -90,11 +90,26 @@ function copyStatusAndHeaders(proxyRes, res) {
     }
 }
 
+// The service answered, but with an error such as "model not found". That is our problem, not the
+// client's: passing on a 401 for a wrong API key would look like the user's login had failed.
+async function sendServiceError(proxyRes, req, res) {
+    let reason = "";
+    try {
+        for await (const chunk of proxyRes) reason += chunk;
+    } catch {
+        return; // the connection broke, and the "error" listener has already answered
+    }
+    sendProxyError(new Error(`The service answered ${proxyRes.statusCode}: ${reason.slice(0, 500)}`), req, res);
+}
+
 // Sends each piece as soon as it arrives. pipe() also slows the service down when the client
 // reads slowly, so a long answer never piles up in memory.
 function sendStream(proxyRes, req, res) {
-    copyStatusAndHeaders(proxyRes, res);
-    res.flushHeaders();
+    if (proxyRes.statusCode !== 200) return sendServiceError(proxyRes, req, res);
+
+    res.setHeader("content-type", "text/event-stream");
+    res.setHeader("cache-control", "no-cache");
+    res.flushHeaders(); // the client learns at once that the answer has started
     proxyRes.on("data", () => req.proxyTimer.refresh());
     proxyRes.pipe(res);
 }
@@ -130,6 +145,7 @@ function forwardTo(route) {
             proxyReq: (proxyReq, req) => {
                 startTimeout(proxyReq, req, route.timeoutMs);
                 if (!route.internal) removePrivateHeaders(proxyReq, req);
+                if (route.apiKey) proxyReq.setHeader("authorization", `Bearer ${route.apiKey}`);
                 // Ask for plain text: it can be cached as text, and compression would delay a stream.
                 proxyReq.setHeader("accept-encoding", "identity");
                 forwardParsedBody(proxyReq, req);
@@ -156,6 +172,7 @@ function registerProxy(app) {
             // The body is read after the login check, so strangers cannot make us read big bodies.
             // Every body is treated as JSON; otherwise another content type would skip the limit.
             express.json({ limit: route.bodyLimit, type: () => true }),
+            ...(route.prepare || []),
             useCache(route),
         ];
         if (route.internal) steps.push(addIdentity);

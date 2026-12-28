@@ -7,6 +7,7 @@ module.exports = {
     },
     ai: {
         url: config.aiServiceUrl,
+        apiKey: config.aiApiKey,
         timeoutMs: config.aiTimeoutMs,
     },
 };

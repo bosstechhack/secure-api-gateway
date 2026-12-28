@@ -7,6 +7,7 @@ const { startStack, startFakeAiService } = require("./helpers/stack");
 jest.setTimeout(20000);
 
 const AI_TIMEOUT_MS = 500;
+const CHAT = { messages: [{ role: "user", content: "hi" }] };
 const INTERNAL_TOKEN = "test-internal-token-test-internal-token";
 let ai;
 let stack;
@@ -17,6 +18,7 @@ beforeAll(async () => {
     ai = await startFakeAiService();
     stack = await startStack({
         AI_SERVICE_URL: ai.url,
+        AI_MODEL: "test-model",
         AI_TIMEOUT_MS: String(AI_TIMEOUT_MS),
         USER_SERVICE_AUTH: "shared-secret",
         INTERNAL_SERVICE_TOKEN: INTERNAL_TOKEN,
@@ -52,7 +54,7 @@ function chat(options = {}) {
     return fetch(`${stack.url}/api/ai/chat`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "hi" }),
+        body: JSON.stringify(CHAT),
         ...options,
     });
 }
@@ -87,14 +89,14 @@ describe("Route table", () => {
 
     test("/api/ai/chat needs a login", async () => {
         const before = ai.requests.length;
-        await api.post("/api/ai/chat").send({ message: "hi" }).expect(401);
+        await api.post("/api/ai/chat").send(CHAT).expect(401);
         expect(ai.requests).toHaveLength(before);
     });
 
     test("/api/ai/chat does not exist when AI_SERVICE_URL is not set", async () => {
         const withoutAi = await startStack();
         try {
-            await request(withoutAi.url).post("/api/ai/chat").send({ message: "hi" }).expect(404);
+            await request(withoutAi.url).post("/api/ai/chat").send(CHAT).expect(404);
         } finally {
             await withoutAi.stop();
         }
@@ -102,13 +104,13 @@ describe("Route table", () => {
 });
 
 describe("Body size", () => {
-    const bodyOfKb = (kb) => JSON.stringify({ message: "x".repeat(kb * 1024) });
+    const bodyOfKb = (kb) => JSON.stringify({ messages: [{ role: "user", content: "x".repeat(kb * 1024) }] });
     const send = (method, path, kb, type = "application/json") =>
         call(method, path).set("Content-Type", type).send(bodyOfKb(kb));
 
     test("the AI route accepts 200 KB and rejects 300 KB", async () => {
         await send("post", "/api/ai/chat", 200).expect(200);
-        expect(ai.requests.at(-1).body).toBe(bodyOfKb(200));
+        expect(JSON.parse(ai.requests.at(-1).body)).toMatchObject(JSON.parse(bodyOfKb(200)));
         await send("post", "/api/ai/chat", 300).expect(413);
     });
 
@@ -199,15 +201,70 @@ describe("Streaming", () => {
     });
 });
 
+describe("Chat requests", () => {
+    test("the gateway chooses the model and drops unknown fields", async () => {
+        await call("post", "/api/ai/chat")
+            .send({ model: "expensive", n: 100, messages: [{ role: "user", content: "hi", extra: 1 }] })
+            .expect(200);
+
+        expect(JSON.parse(ai.requests.at(-1).body)).toEqual({ model: "test-model", stream: true, ...CHAT });
+    });
+
+    test.each([
+        ["no body", undefined],
+        ["no messages", {}],
+        ["an empty list", { messages: [] }],
+        ["a message that is not an object", { messages: ["hi"] }],
+        ["a system message", { messages: [{ role: "system", content: "hi" }] }],
+        ["empty content", { messages: [{ role: "user", content: " " }] }],
+        ["content that is not text", { messages: [{ role: "user", content: ["hi"] }] }],
+        ["too many messages", { messages: Array(51).fill(CHAT.messages[0]) }],
+    ])("%s is rejected before it reaches the model", async (_name, body) => {
+        const before = ai.requests.length;
+        const res = await call("post", "/api/ai/chat").send(body).expect(400);
+        expect(res.body.message).toBe("Validation failed");
+        expect(ai.requests).toHaveLength(before);
+    });
+
+    test.each([401, 404, 500])("a %i from the model service becomes a 502 with the reason in the log", async (status) => {
+        ai.answer = (res) => {
+            res.statusCode = status;
+            res.end("model not found");
+        };
+
+        const res = await call("post", "/api/ai/chat").send(CHAT).expect(502);
+
+        expect(res.body.message).toBe("Service unavailable");
+        expect(stack.findErrorLog(res.body.requestId).cause).toContain(`The service answered ${status}: model not found`);
+    });
+
+    test("the API key is sent to the model service instead of the user's token", async () => {
+        const withKey = await startStack({ AI_SERVICE_URL: ai.url, AI_API_KEY: "secret-key" });
+        try {
+            const login = await request(withKey.url)
+                .post("/api/v1/auth/login")
+                .send({ email: "test@example.com", password: "password123" });
+            await request(withKey.url)
+                .post("/api/ai/chat")
+                .auth(login.body.data.accessToken, { type: "bearer" })
+                .send(CHAT)
+                .expect(200);
+            expect(ai.requests.at(-1).headers.authorization).toBe("Bearer secret-key");
+        } finally {
+            await withKey.stop();
+        }
+    });
+});
+
 describe("Private data", () => {
     test("the AI service gets no token, cookie, IP or identity", async () => {
         await call("post", "/api/ai/chat")
             .set({ Cookie: "a=b", "X-Forwarded-For": "203.0.113.1", "X-Internal-Token": "x" })
-            .send({ message: "hi" })
+            .send(CHAT)
             .expect(200);
 
         const { url, headers } = ai.requests.at(-1);
-        expect(url).toBe("/chat");
+        expect(url).toBe("/chat/completions");
         expect(Object.keys(headers).sort()).toEqual(
             ["accept-encoding", "connection", "content-length", "content-type", "host", "x-request-id"]
         );
