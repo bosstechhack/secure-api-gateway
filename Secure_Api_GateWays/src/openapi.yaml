@@ -147,7 +147,7 @@ paths:
   /api/ai/chat:
     post:
       tags: [AI]
-      summary: Chat with the LLM. The answer is streamed word by word
+      summary: Chat with the LLM. The answer is streamed word by word. Emails and phone numbers are hidden from the model
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true

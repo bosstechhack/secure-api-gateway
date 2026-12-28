@@ -280,6 +280,24 @@ describe("Private data", () => {
         expect(names.filter((name) => name.startsWith("x-authenticated"))).toEqual([]);
     });
 
+    test("emails and phone numbers are hidden from the model in every message", async () => {
+        await call("post", "/api/ai/chat")
+            .send({
+                messages: [
+                    { role: "user", content: "I am asha@example.com" },
+                    { role: "assistant", content: "Hello asha@example.com" },
+                    { role: "user", content: "Call +91 98765 43210 on 2026-12-28" },
+                ],
+            })
+            .expect(200);
+
+        expect(JSON.parse(ai.requests.at(-1).body).messages).toEqual([
+            { role: "user", content: "I am [EMAIL]" },
+            { role: "assistant", content: "Hello [EMAIL]" },
+            { role: "user", content: "Call [PHONE] on 2026-12-28" },
+        ]);
+    });
+
     test("the User Service still gets the shared secret and the user", async () => {
         await call("get", "/api/users/me?fresh").set("X-Authenticated-User-Role", "ADMIN").expect(200);
 

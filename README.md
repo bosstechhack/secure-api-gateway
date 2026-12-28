@@ -58,6 +58,7 @@ On a real server, Caddy sits in front of the gateway and adds HTTPS.
 - **Rate limit:** 100 requests per minute per IP. After that, 429.
 - **Cache:** your profile is cached in Redis for 30 seconds.
 - **Trust between services:** fake identity headers from clients are removed.
+- **Private data:** emails and phone numbers are hidden before a chat reaches the model.
 - **Safe input:** input validation, parameterised SQL, bcrypt.
 - **Logs:** a request id on every response and log line, plus health checks.
 
@@ -192,6 +193,27 @@ docker compose up -d gateway                                      # back to norm
 Once the first words have reached the user, the gateway does not switch, because the user would get two answers mixed together. It cuts the connection instead.
 
 **Each user has a daily token limit** (20,000 by default). Before each chat the gateway reserves the highest possible cost in Redis: the question plus the longest allowed answer. Afterwards it replaces that with the number the model reports. When too little is left, the answer is a 429 until 00:00 UTC. Change it with `AI_DAILY_TOKEN_LIMIT` and `AI_MAX_ANSWER_TOKENS` in `.env`.
+
+### 9. Private data in chats
+Before a chat reaches the model, `asha@example.com` becomes `[EMAIL]` and `98765 43210` becomes `[PHONE]`. The masker is a short list of patterns in `src/utils/maskPii.js`. The real value is not put back, so the answer contains `[EMAIL]` too.
+
+`cd Secure_Api_GateWays && npm run pii-report` measures it on 100 labelled sentences:
+
+| | Precision (of what was hidden, how much was right) | Recall (of what is there, how much was hidden) |
+|---|---|---|
+| Email | 93.5% (29 of 31) | 87.9% (29 of 33) |
+| Phone | 85.0% (34 of 40) | 87.2% (34 of 39) |
+
+6 of 36 clean sentences were changed by mistake. I wrote the sentences before the patterns and did not tune the patterns to them afterwards. But the set is small and made up, with many hard cases on purpose, so real chats will give other numbers.
+
+**What the masker does not catch**
+- Spelled-out or disguised values: `asha at example dot com`, `rahul[at]example[dot]com`, `nine eight seven ...`, digits of other scripts such as `९८७६५४३२१०`.
+- Unusual formats: `98765.43210`, `Mob9876543210`, `1800 123 4567`. From `o'brien@example.com` it hides only `brien@example.com`.
+- Any other private data: names, addresses, card, Aadhaar and account numbers, passwords.
+
+**What it hides by mistake:** 10-digit numbers that start with 6 to 9 look like an Indian mobile number, for example an order number or a PNR. So does `git@github.com` look like an email.
+
+It lowers the risk. It is not a guarantee that no private data reaches the model.
 
 To stop: `docker compose down` (add `-v` to also delete the data).
 
