@@ -24,6 +24,8 @@ module.exports = {
     // Longest wait for the first piece of an answer, and then for each next piece.
     aiFirstPieceTimeoutMs: Number(process.env.AI_FIRST_PIECE_TIMEOUT_MS) || 20000,
     aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 60000,
+    aiDailyTokenLimit: Number(process.env.AI_DAILY_TOKEN_LIMIT) || 20000, // per user
+    aiMaxAnswerTokens: Number(process.env.AI_MAX_ANSWER_TOKENS) || 1000,
     redisTimeoutMs: Number(process.env.REDIS_TIMEOUT_MS) || 3000,
     clientOrigin: process.env.CLIENT_ORIGIN || "*",
     // How many proxies (such as Caddy) sit in front of the gateway. With 0, X-Forwarded-For is

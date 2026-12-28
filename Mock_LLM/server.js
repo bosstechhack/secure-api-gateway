@@ -17,16 +17,22 @@ const server = http.createServer(async (req, res) => {
     let body = "";
     req.setEncoding("utf8");
     for await (const chunk of req) body += chunk;
-    const { model, messages } = JSON.parse(body);
-    const words = `This is the mock model. You said: ${messages.at(-1).content}`.split(" ");
+    const { model, messages, max_tokens: maxTokens } = JSON.parse(body);
+    const words = `This is the mock model. You said: ${messages.at(-1).content}`.split(" ").slice(0, maxTokens);
 
     res.setHeader("Content-Type", "text/event-stream");
+    const send = (chunk) => res.write(`data: ${JSON.stringify({ object: "chat.completion.chunk", model, ...chunk })}\n\n`);
     for (const word of words) {
         if (res.destroyed) return; // the client left, so stop "thinking"
-        const chunk = { object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { content: `${word} ` } }] };
-        res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+        send({ choices: [{ index: 0, delta: { content: `${word} ` } }] });
         await sleep(WORD_DELAY_MS);
     }
+    // Real models count tokens. The mock counts words, which is close enough.
+    const promptTokens = messages.map((message) => message.content).join(" ").split(" ").length;
+    send({
+        choices: [],
+        usage: { prompt_tokens: promptTokens, completion_tokens: words.length, total_tokens: promptTokens + words.length },
+    });
     res.end("data: [DONE]\n\n");
 });
 

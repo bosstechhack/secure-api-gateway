@@ -1,6 +1,8 @@
 const { once } = require("node:events");
 const { ai } = require("../config/services");
 const llm = require("../services/llm.client");
+const tokenLimit = require("../services/tokenLimit.service");
+const AnswerMeter = require("../utils/answerMeter");
 const AppError = require("../utils/AppError");
 const logger = require("../utils/logger");
 
@@ -12,13 +14,47 @@ function startStream(res, model) {
     res.flushHeaders();
 }
 
-// Tries the models in order until one answers.
 async function chat(req, res) {
     // Copy only the fields we know, so the client cannot switch on other options.
     const messages = req.body.messages.map(({ role, content }) => ({ role, content }));
 
+    const reservation = await tokenLimit.reserve(req.user.id, messages);
+    if (!reservation) {
+        res.setHeader("Retry-After", tokenLimit.secondsUntilReset());
+        throw new AppError("Not enough AI tokens left today. The limit resets at 00:00 UTC.", 429);
+    }
+
+    const meter = new AnswerMeter();
+    try {
+        await sendAnswer(req, res, messages, meter);
+    } finally {
+        await chargeTokens(req, res, reservation, meter);
+    }
+}
+
+async function chargeTokens(req, res, reservation, meter) {
+    let used = 0; // no model answered, so the user pays nothing
+    if (meter.reported !== null) {
+        used = meter.reported;
+    } else if (meter.chunks > 0 || res.destroyed) {
+        // The answer was cut off before the report, for example because the user left.
+        used = reservation.promptTokens + meter.chunks;
+    }
+
+    try {
+        await tokenLimit.settle(reservation, used);
+        logger.info("AI tokens used", { requestId: req.requestId, userId: req.user.id, tokens: used });
+    } catch (error) {
+        // The user already has the answer. The higher reserved number stays until tomorrow.
+        logger.error("Could not correct the token count", { requestId: req.requestId, error: error.stack });
+    }
+}
+
+// Tries the models in order until one answers.
+async function sendAnswer(req, res, messages, meter) {
     const client = new AbortController();
     res.on("close", () => client.abort()); // the user left, so the model can stop too
+    if (res.destroyed) client.abort(); // already gone before we started listening
 
     let failure;
     for (const model of ai.models) {
@@ -26,6 +62,7 @@ async function chat(req, res) {
             const answer = llm.streamAnswer(model, messages, { requestId: req.requestId, clientLeft: client.signal });
             for await (const piece of answer) {
                 if (!res.headersSent) startStream(res, model);
+                meter.read(piece);
                 // write() returns false when the user reads slowly. Then wait, but not forever.
                 if (!res.write(piece)) {
                     await once(res, "drain", {

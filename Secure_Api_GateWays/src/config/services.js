@@ -15,5 +15,7 @@ module.exports = {
             : [],
         firstPieceTimeoutMs: config.aiFirstPieceTimeoutMs,
         timeoutMs: config.aiTimeoutMs,
+        dailyTokenLimit: config.aiDailyTokenLimit,
+        maxAnswerTokens: config.aiMaxAnswerTokens,
     },
 };

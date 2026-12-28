@@ -20,7 +20,13 @@ async function* streamAnswer(model, messages, { requestId, clientLeft }) {
         const response = await fetch(`${model.url}/chat/completions`, {
             method: "POST",
             headers,
-            body: JSON.stringify({ model: model.name, messages, stream: true }),
+            body: JSON.stringify({
+                model: model.name,
+                messages,
+                stream: true,
+                stream_options: { include_usage: true }, // report the token count at the end
+                max_tokens: ai.maxAnswerTokens,
+            }),
             signal: AbortSignal.any([tooSlow.signal, clientLeft]), // either one stops the call
         });
         if (!response.ok) {

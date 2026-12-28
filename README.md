@@ -191,6 +191,8 @@ docker compose up -d gateway                                      # back to norm
 ```
 Once the first words have reached the user, the gateway does not switch, because the user would get two answers mixed together. It cuts the connection instead.
 
+**Each user has a daily token limit** (20,000 by default). Before each chat the gateway reserves the highest possible cost in Redis: the question plus the longest allowed answer. Afterwards it replaces that with the number the model reports. When too little is left, the answer is a 429 until 00:00 UTC. Change it with `AI_DAILY_TOKEN_LIMIT` and `AI_MAX_ANSWER_TOKENS` in `.env`.
+
 To stop: `docker compose down` (add `-v` to also delete the data).
 
 ## Try it in your browser
@@ -311,6 +313,7 @@ secure-api-gateway/
 ## Known limitations
 
 - One active session per user. Logging in on a second device logs out the first.
+- The AI token limit is per account, so someone with several accounts gets several limits.
 - Gmail addresses are normalised (dots removed) before storage.
 - No unit tests yet. The smoke test covers the main flows and the failure tests cover the gateway; the User Service has no tests of its own.
 
