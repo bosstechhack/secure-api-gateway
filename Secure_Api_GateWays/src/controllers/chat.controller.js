@@ -5,6 +5,7 @@ const tokenLimit = require("../services/tokenLimit.service");
 const AnswerMeter = require("../utils/answerMeter");
 const AppError = require("../utils/AppError");
 const logger = require("../utils/logger");
+const maskPii = require("../utils/maskPii");
 
 // Sends the headers. After this the answer has started, and we can no longer change our mind.
 function startStream(res, model) {
@@ -15,8 +16,9 @@ function startStream(res, model) {
 }
 
 async function chat(req, res) {
-    // Copy only the fields we know, so the client cannot switch on other options.
-    const messages = req.body.messages.map(({ role, content }) => ({ role, content }));
+    // Copy only the fields we know, so the client cannot switch on other options. From here on
+    // there is only the masked text, so no model and no log can see the hidden values.
+    const messages = req.body.messages.map(({ role, content }) => ({ role, content: maskPii(content).text }));
 
     const reservation = await tokenLimit.reserve(req.user.id, messages);
     if (!reservation) {
