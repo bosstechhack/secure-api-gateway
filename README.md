@@ -50,7 +50,7 @@ On a real server, Caddy sits in front of the gateway and adds HTTPS.
 
 ## Features
 
-- **Reverse proxy:** the gateway is the only public door. It checks the token, then forwards `/api/users/*` to the private User Service and adds the secret token.
+- **Reverse proxy:** the gateway is the only public door. It checks the token, then forwards the call to the private User Service and adds the secret token. `routes.config.js` lists every forwarded endpoint with its roles, cache time, timeout and body size. Anything not listed gets a 404.
 - **JWT tokens:** access token for 15 minutes, refresh token for 7 days.
 - **Refresh rotation:** each refresh gives a new pair. The old one stops working.
 - **Instant logout:** the session is deleted in Redis, so the token dies at once.
@@ -162,6 +162,25 @@ JWT_SECRET=<32+ chars> JWT_REFRESH_SECRET=<other 32+ chars> npm start
 
 </details>
 
+### 8. Chat
+The project starts with a mock model, so this works without downloading anything (`-N` shows each word as it arrives):
+```bash
+curl -N localhost:5000/api/ai/chat -H "Authorization: Bearer <accessToken>" -H 'Content-Type: application/json' \
+  -d '{"messages":[{"role":"user","content":"What is an API gateway?"}]}'
+```
+
+**Chat with a real model.** Ollama runs a free model on your own machine. Add this to `.env`:
+```
+AI_SERVICE_URL=http://ollama:11434/v1
+AI_MODEL=llama3.2:1b
+```
+Then start Ollama and download the model once (about 1.3 GB):
+```bash
+docker compose --profile ollama up -d --build
+docker compose exec ollama ollama pull llama3.2:1b
+```
+Run the same `curl` again. To go back to the mock model, remove the two lines and run `docker compose up -d`.
+
 To stop: `docker compose down` (add `-v` to also delete the data).
 
 ## Try it in your browser
@@ -186,20 +205,21 @@ Base URL: `http://localhost:5000`
 | GET | `/api/users/me` | Bearer | Your profile (cached 30 s) |
 | PATCH | `/api/users/me` | Bearer | Update your name |
 | GET | `/api/users` | Bearer, ADMIN | List users (newest 100) |
+| POST | `/api/ai/chat` | Bearer | Chat with an LLM. The answer is streamed |
 | GET | `/health/live` · `/health/ready` | none | Liveness and readiness |
 
 Errors always look like `{ "success": false, "message": "...", "requestId": "..." }`.
 
 ## Testing
 
-`scripts/smoke-test.sh` runs 17 end-to-end checks (18 when you also pass the User Service address, as in the command below) against a running stack: register, duplicate email, wrong password, login, profile through the proxy, a Redis cache hit, cache clearing, a forged ADMIN header (blocked), a direct call to the User Service without the secret (blocked), refresh rotation, logout and token revocation. GitHub Actions runs it on every push and pull request.
+`scripts/smoke-test.sh` runs 19 end-to-end checks (20 when you also pass the User Service address, as in the command below) against a running stack: register, duplicate email, wrong password, login, profile through the proxy, a Redis cache hit, cache clearing, a forged ADMIN header (blocked), a streamed chat answer, a direct call to the User Service without the secret (blocked), refresh rotation, logout and token revocation. GitHub Actions runs it on every push and pull request.
 
 ```bash
 bash scripts/smoke-test.sh http://localhost:5000 http://localhost:5001
 ```
 (Needs `bash`, `curl` and `jq`. On Windows use Git Bash. If you see `$'\r': command not found`, run `sed -i 's/\r$//' scripts/smoke-test.sh` once.)
 
-**Failure tests** (Jest and Supertest) check how the gateway behaves when things break: Redis down, a frozen or crashing User Service, bad input, and many refreshes at once. They start their own gateway and a fake User Service, and only need a Redis on port 6379:
+**Failure tests** (Jest and Supertest) check how the gateway behaves when things break: Redis down, a frozen or crashing User Service, bad input, and many refreshes at once. **Route tests** check `routes.config.js`: roles, caching, body limits, and that AI answers are streamed piece by piece. Both start their own gateway and fake services, and only need a Redis on port 6379:
 
 ```bash
 docker run --rm -d --name test-redis -p 6379:6379 redis:7-alpine
@@ -260,6 +280,7 @@ secure-api-gateway/
 │   ├── src/                    # controllers, services, repositories (SQL), config
 │   ├── sql/schema.sql          # users table
 │   └── scripts/create-admin.js # create or promote an admin
+├── Mock_LLM/server.js          # pretend LLM for development and tests
 ├── deploy/Caddyfile            # HTTPS reverse proxy
 ├── scripts/smoke-test.sh       # end-to-end checks
 ├── scripts/load-test.sh        # throughput and latency test
@@ -291,7 +312,7 @@ secure-api-gateway/
 4. Database migrations instead of one `schema.sql`.
 5. Several gateway copies behind a load balancer. The gateway keeps no state in memory, so this works. Set `TRUST_PROXY_HOPS` to the number of proxies in front.
 
-Later: managed Redis and PostgreSQL, a sliding-window rate limit per user and route, one session per device, short-lived signed tokens or mutual TLS between services, a secrets manager, a circuit breaker with retries, tracing with OpenTelemetry, Terraform, and moving the `/me` cache rule and admin check from the proxy code into `routes.config.js`.
+Later: managed Redis and PostgreSQL, a sliding-window rate limit per user and route, one session per device, short-lived signed tokens or mutual TLS between services, a secrets manager, a circuit breaker with retries, tracing with OpenTelemetry, and Terraform.
 
 ## Author
 

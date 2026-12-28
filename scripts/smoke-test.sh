@@ -43,6 +43,11 @@ check "cache cleared after update" "Smoke Renamed" "$(curl -s "${AUTH[@]}" "$G/a
 check "forged role header ignored" 403 "$(status "${AUTH[@]}" -H 'x-authenticated-user-role: ADMIN' "$G/api/users")"
 check "admin route blocked for USER" 403 "$(status "${AUTH[@]}" "$G/api/v1/auth/admin")"
 
+CHAT='{"messages":[{"role":"user","content":"Say hello"}]}'
+check "chat needs a login" 401 "$(status -X POST "$G/api/ai/chat" -H 'Content-Type: application/json' -d "$CHAT")"
+check "chat answer arrives completely" "data: [DONE]" \
+    "$(curl -sN -X POST "${AUTH[@]}" "$G/api/ai/chat" -H 'Content-Type: application/json' -d "$CHAT" | grep . | tail -n 1)"
+
 if [[ -n "$US" ]]; then
     check "user service rejects calls without gateway token" 401 \
         "$(status -H 'x-authenticated-user-role: ADMIN' "$US/users")"

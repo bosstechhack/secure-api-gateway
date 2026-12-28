@@ -19,6 +19,12 @@ services:
       NODE_ENV: production
     ports: !reset []
 
+  mock-llm:
+    restart: unless-stopped
+
+  ollama:
+    restart: unless-stopped
+
   gateway:
     restart: unless-stopped
     environment:
