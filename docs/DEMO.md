@@ -21,7 +21,16 @@
 
 **After the demo:** `docker compose --profile ollama up -d --wait`
 
-With the mock model only, skip the row at 1:30. You can show the backup with the `nowhere` command in the README instead.
+With the mock model only, skip the row at 1:30 and run `bash scripts/demo-fallback.sh` instead.
+
+## Two scripts for the terminal
+
+Each one logs in a new user, shows one feature with an explanation, and puts the gateway back to normal. They work on the computer where the project runs, at port 5000. They restart the gateway, so do not run them while someone else uses the link.
+
+| Command | What it shows |
+|---|---|
+| `bash scripts/demo-token-limit.sh` | The first question is answered. The next two get a 429, because too few tokens are left. |
+| `bash scripts/demo-fallback.sh` | The main model gets a wrong port, and the backup model answers. |
 
 ## Questions you may get
 
