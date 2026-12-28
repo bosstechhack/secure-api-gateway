@@ -56,13 +56,28 @@ services:
       retries: 10
 
   # Real LLM. Starts only with: docker compose --profile ollama up -d
+  # At every start it downloads the model if it is missing and loads it into memory.
   ollama:
     image: ollama/ollama
     profiles: ["ollama"]
+    init: true
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        ollama serve &
+        until ollama run "$$AI_MODEL" ""; do sleep 5; done
+        wait
     environment:
       # Keep the model in memory. Loading it can take longer than the gateway waits before it uses
       # the backup, and Ollama stops loading when the gateway gives up.
       OLLAMA_KEEP_ALIVE: "-1"
+      AI_MODEL: ${AI_MODEL:-llama3.2:1b}
+    healthcheck: # healthy means that the model is loaded
+      test: ["CMD-SHELL", "ollama ps | grep -q \"$$AI_MODEL\""]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 20m # the first download can be slow
     volumes:
       - ollama-data:/root/.ollama
 

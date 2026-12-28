@@ -5,5 +5,7 @@ button { cursor: pointer; }
 code { background: #eef1f6; padding: 1px 5px; border-radius: 4px; }
 #token { word-break: break-all; }
 #email { width: 290px; }
+textarea { width: 100%; box-sizing: border-box; padding: 6px 10px; font: inherit; }
+#answer { min-height: 3rem; }
 pre { background: #0f1722; color: #e6edf6; padding: 1rem; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
 .hint { color: #5b6675; font-size: 14px; }

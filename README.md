@@ -175,13 +175,11 @@ curl -N localhost:5000/api/ai/chat -H "Authorization: Bearer <accessToken>" -H '
 AI_SERVICE_URL=http://ollama:11434/v1
 AI_MODEL=llama3.2:1b
 ```
-Then start Ollama, download the model once (about 1.3 GB), and load it into memory:
+Then start Ollama. The first start downloads the model (about 1.3 GB), so it can take some minutes. The command returns when the model is loaded:
 ```bash
-docker compose --profile ollama up -d --build
-docker compose exec ollama ollama pull llama3.2:1b
-docker compose exec ollama ollama run llama3.2:1b "Say hello"
+docker compose --profile ollama up -d --build --wait
 ```
-Repeat the last command after every restart of Ollama. Loading can take longer than the 20 seconds the gateway waits, and then the backup model answers instead.
+Until the model is loaded, the backup model answers.
 
 Run the same `curl` again. To go back to the mock model, remove the two lines and run `docker compose up -d`.
 
@@ -222,7 +220,7 @@ To stop: `docker compose down` (add `-v` to also delete the data).
 After step 5:
 
 - http://localhost:5000/docs : Swagger page. Log in, click Authorize, paste the token, try the endpoints.
-- http://localhost:5000/demo : a simple demo page with buttons. It shows a cache hit, a missing token (401), a fake admin header (403), a used-after-logout token (401) and too many requests (429).
+- http://localhost:5000/demo : a simple demo page with buttons. It shows a cache hit, a missing token (401), a fake admin header (403), a used-after-logout token (401), too many requests (429), and a chat whose answer streams in word by word.
 
 ## API
 
@@ -291,7 +289,7 @@ Runs on one small VM with Docker Compose. Caddy adds free HTTPS, and only ports 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-Step-by-step guide: [docs/DEPLOY.md](docs/DEPLOY.md).
+Step-by-step guide: [docs/DEPLOY.md](docs/DEPLOY.md), for a public link to your own computer or for a server. What to show and say in a 3-minute demo: [docs/DEMO.md](docs/DEMO.md).
 
 ## Project structure
 
@@ -318,7 +316,8 @@ secure-api-gateway/
 ├── deploy/Caddyfile            # HTTPS reverse proxy
 ├── scripts/smoke-test.sh       # end-to-end checks
 ├── scripts/load-test.sh        # throughput and latency test
-├── docs/DEPLOY.md              # server deployment guide
+├── docs/DEPLOY.md              # public link or server, step by step
+├── docs/DEMO.md                # 3-minute demo script
 └── docker-compose.yml, docker-compose.prod.yml, .env.example
 ```
 
